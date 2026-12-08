@@ -22,8 +22,8 @@ enum Tool {
 	ERASER,
 }
 
-const CANVAS_W: int = 800
-const CANVAS_H: int = 500
+const CANVAS_W: int = 640
+const CANVAS_H: int = 400
 const EXPORT_W: int = 1280
 const EXPORT_H: int = 800
 const MAX_TOUCHES: int = 5

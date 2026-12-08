@@ -13,7 +13,7 @@ config_version=5
 config/name="Storybook Coloring Studio"
 config/description="Playful Toybox / Storybook drawing and coloring studio for toddlers ages 2-4."
 run/main_scene="res://scenes/main_studio.tscn"
-config/features=PackedStringArray("4.3", "Mobile")
+config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [audio]
@@ -42,7 +42,8 @@ pointing/emulate_mouse_from_touch=false
 
 [rendering]
 
-renderer/rendering_method="mobile"
-renderer/rendering_method.mobile="mobile"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.945098, 0.905882, 0.847059, 1)
+anti_aliasing/quality/msaa_2d=0

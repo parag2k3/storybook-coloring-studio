@@ -52,9 +52,9 @@ func _run_all_tests() -> void:
 	canvas.load_coloring_page("animals_cat", "res://assets/pages/animals/cat.png", true)
 	_assert(canvas.has_outline, "Coloring page outline loaded successfully")
 
-	# Pick a known interior region (center of cat head around 400, 184 in 800x500)
-	var head_rid: int = canvas.get_region_id_at(400, 184)
-	var sky_rid: int = canvas.get_region_id_at(25, 25)
+	# Pick a known interior region (center of cat head around 320, 148 in 640x400)
+	var head_rid: int = canvas.get_region_id_at(320, 148)
+	var sky_rid: int = canvas.get_region_id_at(20, 20)
 	_assert(head_rid >= 0, "Cat head interior has valid region ID (%d)" % head_rid)
 	_assert(sky_rid >= 0 and sky_rid != head_rid, "Sky region (%d) is distinct from cat head (%d)" % [sky_rid, head_rid])
 
@@ -63,28 +63,28 @@ func _run_all_tests() -> void:
 	canvas.set_color(Color("#E05A47"))
 	canvas.set_brush_radius(24.0)
 	canvas._push_undo_snapshot()
-	canvas.draw_stroke_segment(Vector2(385, 184), Vector2(415, 184), -2)
-	var painted := canvas.get_paint_pixel(400, 184)
+	canvas.draw_stroke_segment(Vector2(308, 148), Vector2(332, 148), -2)
+	var painted := canvas.get_paint_pixel(320, 148)
 	_assert(painted.a > 0.8 and painted.r > 0.7, "Marker stroke paints vibrant coral pixels")
 	_assert(canvas.can_undo(), "Undo is available after stroke")
 	canvas.undo()
-	_assert(canvas.get_paint_pixel(400, 184).a < 0.05, "Undo restores blank paint layer")
+	_assert(canvas.get_paint_pixel(320, 148).a < 0.05, "Undo restores blank paint layer")
 	_assert(canvas.can_redo(), "Redo is available after Undo")
 	canvas.redo()
-	_assert(canvas.get_paint_pixel(400, 184).a > 0.8, "Redo restores painted stroke")
+	_assert(canvas.get_paint_pixel(320, 148).a > 0.8, "Redo restores painted stroke")
 
 	# 5. Test Undoable Clear Canvas
 	canvas.clear_canvas()
-	_assert(canvas.get_paint_pixel(400, 184).a < 0.05, "Clear Canvas wipes paint layer")
+	_assert(canvas.get_paint_pixel(320, 148).a < 0.05, "Clear Canvas wipes paint layer")
 	canvas.undo()
-	_assert(canvas.get_paint_pixel(400, 184).a > 0.8, "Undo recovers full drawing after accidental Clear")
+	_assert(canvas.get_paint_pixel(320, 148).a > 0.8, "Undo recovers full drawing after accidental Clear")
 
 	# 6. Test Eraser clears paint WITHOUT harming locked outline overlay
 	var outline_before: int = 0
 	var outline_x: int = -1
 	var outline_y: int = -1
-	for y in range(60, 440, 3):
-		for x in range(60, 740, 3):
+	for y in range(50, 350, 3):
+		for x in range(50, 590, 3):
 			if canvas.get_outline_pixel(x, y).a > 0.8:
 				outline_x = x
 				outline_y = y
@@ -94,9 +94,9 @@ func _run_all_tests() -> void:
 			break
 	_assert(outline_before == 1, "Located opaque outline pixel at (%d, %d)" % [outline_x, outline_y])
 	canvas.set_tool(ColoringCanvas.Tool.ERASER)
-	canvas.stamp_brush(Vector2(400, 184), -2)
+	canvas.stamp_brush(Vector2(320, 148), -2)
 	canvas.stamp_brush(Vector2(outline_x, outline_y), -2)
-	_assert(canvas.get_paint_pixel(400, 184).a < 0.05, "Eraser clears painted pixels")
+	_assert(canvas.get_paint_pixel(320, 148).a < 0.05, "Eraser clears painted pixels")
 	_assert(canvas.get_outline_pixel(outline_x, outline_y).a > 0.8, "Eraser NEVER erases coloring page outline")
 
 	# 7. Test Stay-in-the-Lines Assist
@@ -105,17 +105,17 @@ func _run_all_tests() -> void:
 	canvas.set_tool(ColoringCanvas.Tool.MARKER)
 	canvas.set_color(Color("#3B8EA5"))
 	canvas.set_brush_radius(36.0)
-	canvas.draw_stroke_segment(Vector2(400, 184), Vector2(25, 25), head_rid)
-	_assert(canvas.get_paint_pixel(400, 184).a > 0.8, "Stay-in-the-Lines paints inside starting region")
-	_assert(canvas.get_paint_pixel(25, 25).a < 0.05, "Stay-in-the-Lines blocks paint outside starting region")
+	canvas.draw_stroke_segment(Vector2(320, 148), Vector2(20, 20), head_rid)
+	_assert(canvas.get_paint_pixel(320, 148).a > 0.8, "Stay-in-the-Lines paints inside starting region")
+	_assert(canvas.get_paint_pixel(20, 20).a < 0.05, "Stay-in-the-Lines blocks paint outside starting region")
 
 	# 8. Test Paint Bucket scanline flood-fill containment
 	canvas.clear_canvas()
 	canvas.set_stay_in_lines(false)
-	var filled := canvas.flood_fill_at(400, 184, Color("#F6C945"))
+	var filled := canvas.flood_fill_at(320, 148, Color("#F6C945"))
 	_assert(filled, "Paint Bucket fills cat head interior")
-	_assert(canvas.get_paint_pixel(400, 184).a > 0.9, "Filled region pixel is opaque yellow")
-	_assert(canvas.get_paint_pixel(25, 25).a < 0.05, "Paint Bucket does not leak into sky region")
+	_assert(canvas.get_paint_pixel(320, 148).a > 0.9, "Filled region pixel is opaque yellow")
+	_assert(canvas.get_paint_pixel(20, 20).a < 0.05, "Paint Bucket does not leak into sky region")
 
 	# 9. Test Palm Rejection helper (48px border margin)
 	var vp := Vector2(2560, 1600)

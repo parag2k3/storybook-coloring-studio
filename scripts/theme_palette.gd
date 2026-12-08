@@ -48,7 +48,7 @@ static func make_storybook_panel(
 	border_color: Color = BIRCH_BORDER,
 	corner_radius: int = 28,
 	border_w: int = 5,
-	shadow_size: int = 10
+	shadow_size: int = 4
 ) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg_color
@@ -56,8 +56,8 @@ static func make_storybook_panel(
 	sb.set_border_width_all(border_w)
 	sb.set_corner_radius_all(corner_radius)
 	sb.shadow_color = Color(0.24, 0.17, 0.11, 0.22)
-	sb.shadow_size = shadow_size
-	sb.shadow_offset = Vector2(0, 4)
+	sb.shadow_size = mini(shadow_size, 4)
+	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
 
@@ -72,9 +72,9 @@ static func make_wooden_badge(
 	sb.border_color = ACCENT_CORAL if selected else border_color
 	sb.set_border_width_all(7 if selected else 4)
 	sb.set_corner_radius_all(corner_radius)
-	sb.shadow_color = Color(0.24, 0.17, 0.11, 0.28 if selected else 0.18)
-	sb.shadow_size = 10 if selected else 5
-	sb.shadow_offset = Vector2(0, 5 if selected else 3)
+	sb.shadow_color = Color(0.24, 0.17, 0.11, 0.26 if selected else 0.18)
+	sb.shadow_size = 4 if selected else 3
+	sb.shadow_offset = Vector2(0, 3 if selected else 2)
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 10

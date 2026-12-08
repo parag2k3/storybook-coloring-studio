@@ -51,11 +51,16 @@ func set_selected(selected: bool) -> void:
 
 func _update_target_lift() -> void:
 	_target_lift = -26.0 if is_selected else 0.0
+	set_process(true)
 
 
 func _process(delta: float) -> void:
 	if absf(_lift_offset - _target_lift) > 0.25:
 		_lift_offset = lerpf(_lift_offset, _target_lift, minf(1.0, delta * 16.0))
+		queue_redraw()
+	else:
+		_lift_offset = _target_lift
+		set_process(false)
 		queue_redraw()
 
 
