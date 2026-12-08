@@ -22,9 +22,9 @@ const POLYPHONY: int = 6
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _note_cache: Dictionary = {}
-var _plop_stream: AudioStreamWAV = null
-var _whoosh_stream: AudioStreamWAV = null
-var _chime_stream: AudioStreamWAV = null
+var _plop_stream: AudioStream = null
+var _whoosh_stream: AudioStream = null
+var _chime_stream: AudioStream = null
 
 
 func _ready() -> void:
