@@ -38,10 +38,25 @@ func _ready() -> void:
 
 func _prebake_sounds() -> void:
 	for i in range(PENTATONIC_HZ.size()):
-		_note_cache[i] = _bake_marimba_note(PENTATONIC_HZ[i], 0.24)
-	_plop_stream = _bake_bucket_plop()
-	_whoosh_stream = _bake_soft_whoosh()
-	_chime_stream = _bake_chord_chime()
+		var ogg := _load_studio_ogg("res://assets/audio/note_%d.ogg" % i)
+		_note_cache[i] = ogg if ogg != null else _bake_marimba_note(PENTATONIC_HZ[i], 0.24)
+	var plop_ogg := _load_studio_ogg("res://assets/audio/bucket_plop.ogg")
+	_plop_stream = plop_ogg if plop_ogg != null else _bake_bucket_plop()
+	var whoosh_ogg := _load_studio_ogg("res://assets/audio/whoosh.ogg")
+	_whoosh_stream = whoosh_ogg if whoosh_ogg != null else _bake_soft_whoosh()
+	var chime_ogg := _load_studio_ogg("res://assets/audio/chime.ogg")
+	_chime_stream = chime_ogg if chime_ogg != null else _bake_chord_chime()
+
+
+func _load_studio_ogg(path: String) -> AudioStream:
+	if ResourceLoader.exists(path):
+		var res := ResourceLoader.load(path)
+		if res is AudioStream:
+			var s := res.duplicate() as AudioStream
+			if s is AudioStreamOggVorbis:
+				(s as AudioStreamOggVorbis).loop = false
+			return s
+	return null
 
 
 func play_color_note(color_index: int) -> void:
