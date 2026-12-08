@@ -1,0 +1,161 @@
+{
+  "categories": [
+    {
+      "id": "blank",
+      "label": "Blank",
+      "accent": "#E8D4B7"
+    },
+    {
+      "id": "animals",
+      "label": "Animals",
+      "accent": "#F4A261"
+    },
+    {
+      "id": "vehicles",
+      "label": "Vehicles",
+      "accent": "#E05A47"
+    },
+    {
+      "id": "outside",
+      "label": "Outside",
+      "accent": "#52B788"
+    },
+    {
+      "id": "house_school",
+      "label": "Home & School",
+      "accent": "#E9C46A"
+    },
+    {
+      "id": "underwater",
+      "label": "Underwater",
+      "accent": "#3B8EA5"
+    },
+    {
+      "id": "space",
+      "label": "Space",
+      "accent": "#7B68EE"
+    }
+  ],
+  "pages": [
+    {
+      "id": "blank",
+      "category": "blank",
+      "title": "Blank Paper",
+      "path": ""
+    },
+    {
+      "id": "animals_cat",
+      "category": "animals",
+      "title": "Friendly Cat",
+      "path": "res://assets/pages/animals/cat.png"
+    },
+    {
+      "id": "animals_dinosaur",
+      "category": "animals",
+      "title": "Happy Dinosaur",
+      "path": "res://assets/pages/animals/dinosaur.png"
+    },
+    {
+      "id": "animals_elephant",
+      "category": "animals",
+      "title": "Baby Elephant",
+      "path": "res://assets/pages/animals/elephant.png"
+    },
+    {
+      "id": "animals_butterfly",
+      "category": "animals",
+      "title": "Butterfly",
+      "path": "res://assets/pages/animals/butterfly.png"
+    },
+    {
+      "id": "vehicles_fire_truck",
+      "category": "vehicles",
+      "title": "Fire Truck",
+      "path": "res://assets/pages/vehicles/fire_truck.png"
+    },
+    {
+      "id": "vehicles_train",
+      "category": "vehicles",
+      "title": "Choo-Choo Train",
+      "path": "res://assets/pages/vehicles/train.png"
+    },
+    {
+      "id": "vehicles_airplane",
+      "category": "vehicles",
+      "title": "Propeller Airplane",
+      "path": "res://assets/pages/vehicles/airplane.png"
+    },
+    {
+      "id": "outside_sunny_park",
+      "category": "outside",
+      "title": "Sunny Park",
+      "path": "res://assets/pages/outside/sunny_park.png"
+    },
+    {
+      "id": "outside_farm_barn",
+      "category": "outside",
+      "title": "Farm Barn",
+      "path": "res://assets/pages/outside/farm_barn.png"
+    },
+    {
+      "id": "outside_rainbow_garden",
+      "category": "outside",
+      "title": "Rainbow Garden",
+      "path": "res://assets/pages/outside/rainbow_garden.png"
+    },
+    {
+      "id": "house_school_cozy_house",
+      "category": "house_school",
+      "title": "Cozy House",
+      "path": "res://assets/pages/house_school/cozy_house.png"
+    },
+    {
+      "id": "house_school_bedroom",
+      "category": "house_school",
+      "title": "Kid's Bedroom",
+      "path": "res://assets/pages/house_school/bedroom.png"
+    },
+    {
+      "id": "house_school_school_bus",
+      "category": "house_school",
+      "title": "School & Bus",
+      "path": "res://assets/pages/house_school/school_bus.png"
+    },
+    {
+      "id": "underwater_whale_fish",
+      "category": "underwater",
+      "title": "Whale & Fish",
+      "path": "res://assets/pages/underwater/whale_fish.png"
+    },
+    {
+      "id": "underwater_octopus",
+      "category": "underwater",
+      "title": "Friendly Octopus",
+      "path": "res://assets/pages/underwater/octopus.png"
+    },
+    {
+      "id": "underwater_submarine",
+      "category": "underwater",
+      "title": "Submarine",
+      "path": "res://assets/pages/underwater/submarine.png"
+    },
+    {
+      "id": "space_rocket_planets",
+      "category": "space",
+      "title": "Rocket & Planets",
+      "path": "res://assets/pages/space/rocket_planets.png"
+    },
+    {
+      "id": "space_astronaut",
+      "category": "space",
+      "title": "Happy Astronaut",
+      "path": "res://assets/pages/space/astronaut.png"
+    },
+    {
+      "id": "space_moon_stars",
+      "category": "space",
+      "title": "Moon & Stars",
+      "path": "res://assets/pages/space/moon_stars.png"
+    }
+  ]
+}

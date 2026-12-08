@@ -1,0 +1,9 @@
+.godot/
+*.import
+*.translation
+export_credentials.cfg
+*.apk
+*.aab
+__pycache__/
+*.pyc
+.DS_Store
