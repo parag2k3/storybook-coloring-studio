@@ -114,12 +114,22 @@ func _build_layout() -> void:
 	_tool_dock.brush_radius_changed.connect(_on_brush_radius_changed)
 	mid_h.add_child(_tool_dock)
 
+	# Aspect-ratio-locked wrapper (16:10) so coloring pages and brushes never stretch
+	var canvas_aspect := AspectRatioContainer.new()
+	canvas_aspect.ratio = float(ColoringCanvas.CANVAS_W) / float(ColoringCanvas.CANVAS_H)
+	canvas_aspect.stretch_mode = AspectRatioContainer.STRETCH_FIT
+	canvas_aspect.alignment_horizontal = AspectRatioContainer.ALIGNMENT_CENTER
+	canvas_aspect.alignment_vertical = AspectRatioContainer.ALIGNMENT_CENTER
+	canvas_aspect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	canvas_aspect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid_h.add_child(canvas_aspect)
+
 	# Storybook wooden frame around the drawing paper
 	var canvas_frame := PanelContainer.new()
 	canvas_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	canvas_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	canvas_frame.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.BIRCH_WOOD, ThemePalette.BIRCH_BORDER, 36, 8, 14))
-	mid_h.add_child(canvas_frame)
+	canvas_aspect.add_child(canvas_frame)
 
 	var canvas_pad := MarginContainer.new()
 	canvas_pad.add_theme_constant_override("margin_left", 16)
