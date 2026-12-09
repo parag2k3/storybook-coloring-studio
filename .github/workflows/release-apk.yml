@@ -17,7 +17,7 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Determine release tag
+      - name: Determine release tag & versionCode
         id: meta
         run: |
           if [ "${{ github.event_name }}" = "release" ]; then
@@ -26,8 +26,19 @@ jobs:
             TAG="${{ github.event.inputs.tag }}"
           fi
           VERSION="${TAG#v}"
+          VERSION_CODE=$(python3 - "$VERSION" <<'PYCODE'
+          import re, sys
+          m = re.match(r"^(\d+)\.(\d+)\.(\d+)", sys.argv[1])
+          if m:
+              major, minor, patch = map(int, m.groups())
+              print(major * 10000 + minor * 100 + patch)
+          else:
+              print(100)
+          PYCODE
+          )
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -44,35 +55,82 @@ jobs:
           curl -fsSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" -o /tmp/godot_bin/templates.tpz
           unzip -qo -j /tmp/godot_bin/templates.tpz "templates/android_*" "templates/version.txt" -d ~/.local/share/godot/export_templates/4.3.stable/
 
-      - name: Run Godot 4.3 headless verification & tests
+      - name: Run Godot 4.3 headless import & script check
         run: |
           /tmp/godot_bin/Godot_v4.3-stable_linux.x86_64 --headless --path . --import --quit
           /tmp/godot_bin/Godot_v4.3-stable_linux.x86_64 --headless --path . --check-only --quit
           /tmp/godot_bin/Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/run_tests.gd
 
-      - name: Configure Android SDK & build signed APK
+      - name: Configure Android SDK & build signed release APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.meta.outputs.version }}
         run: |
-          keytool -genkey -v -keystore ~/.android/debug.keystore \
-            -storepass android -alias androiddebugkey -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret is not set." >&2
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/release.keystore
 
           JAVA_SDK="$(dirname "$(dirname "$(readlink -f "$(which java)")")")"
           SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          cat > ~/.config/godot/editor_settings-4.3.tres <<EOF
+          cat > ~/.config/godot/editor_settings-4.3.tres <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
           export/android/android_sdk_path = "$SDK_PATH"
           export/android/java_sdk_path = "$JAVA_SDK"
-          export/android/debug_keystore = "$HOME/.android/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          EOF
+          SETTINGS
+
+          python3 - <<'PYCFG'
+          import os, re
+          from pathlib import Path
+
+          p = Path("export_presets.cfg")
+          text = p.read_text(encoding="utf-8")
+
+          updates = {
+              "version/code": os.environ["ANDROID_VERSION_CODE"],
+              "version/name": f'"{os.environ["ANDROID_VERSION_NAME"]}"',
+              "package/signed": "true",
+              "keystore/release": '"/tmp/release.keystore"',
+              "keystore/release_user": f'"{os.environ["ANDROID_KEY_ALIAS"]}"',
+              "keystore/release_password": f'"{os.environ["ANDROID_KEY_PASSWORD"]}"',
+          }
+
+          lines = text.splitlines()
+          seen = set()
+          out = []
+          for line in lines:
+              replaced = False
+              for k, v in updates.items():
+                  if line.startswith(f"{k}="):
+                      out.append(f"{k}={v}")
+                      seen.add(k)
+                      replaced = True
+                      break
+              if not replaced:
+                  out.append(line)
+
+          missing = [f"{k}={v}" for k, v in updates.items() if k not in seen]
+          if missing:
+              out.extend(missing)
+
+          p.write_text("\n".join(out) + "\n", encoding="utf-8")
+          PYCFG
 
           mkdir -p build
-          APK_NAME="storybook-coloring-studio-${{ steps.meta.outputs.version }}.apk"
-          /tmp/godot_bin/Godot_v4.3-stable_linux.x86_64 --headless --path . --export-debug "Android" "build/${APK_NAME}"
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          APK_NAME="${REPO_NAME}-v${{ steps.meta.outputs.version }}.apk"
+          /tmp/godot_bin/Godot_v4.3-stable_linux.x86_64 --headless --path . --export-release "Android" "build/${APK_NAME}"
+          rm -f /tmp/release.keystore
+
+          APKSIGNER=$(find "$SDK_PATH/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs "build/${APK_NAME}"
           ls -lh "build/${APK_NAME}"
           echo "apk_path=build/${APK_NAME}" >> "$GITHUB_ENV"
 
