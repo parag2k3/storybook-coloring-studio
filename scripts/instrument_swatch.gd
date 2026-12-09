@@ -70,6 +70,8 @@ func _gui_input(event: InputEvent) -> void:
 		tapped = true
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		if mb.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			tapped = true
 	if tapped:
