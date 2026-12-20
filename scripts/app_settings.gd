@@ -10,6 +10,7 @@ const SETTINGS_PATH := "user://settings.json"
 var size_selector_mode: String = "discrete"  # "discrete" (3 sizes) or "slider"
 var stay_in_lines: bool = false
 var sound_enabled: bool = true
+var zoom_pan_enabled: bool = false
 var active_page_id: String = "blank"
 
 
@@ -44,6 +45,13 @@ func set_sound_enabled(enabled: bool) -> void:
 		settings_changed.emit()
 
 
+func set_zoom_pan_enabled(enabled: bool) -> void:
+	if zoom_pan_enabled != enabled:
+		zoom_pan_enabled = enabled
+		save_settings()
+		settings_changed.emit()
+
+
 func set_active_page_id(page_id: String) -> void:
 	if active_page_id != page_id:
 		active_page_id = page_id
@@ -55,6 +63,7 @@ func save_settings() -> void:
 		"size_selector_mode": size_selector_mode,
 		"stay_in_lines": stay_in_lines,
 		"sound_enabled": sound_enabled,
+		"zoom_pan_enabled": zoom_pan_enabled,
 		"active_page_id": active_page_id,
 	}
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
@@ -78,4 +87,5 @@ func load_settings() -> void:
 			size_selector_mode = mode_val
 		stay_in_lines = bool(d.get("stay_in_lines", false))
 		sound_enabled = bool(d.get("sound_enabled", true))
+		zoom_pan_enabled = bool(d.get("zoom_pan_enabled", false))
 		active_page_id = str(d.get("active_page_id", "blank"))

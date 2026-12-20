@@ -16,6 +16,7 @@ var _parental_gate: ParentalGate = null
 var _swatches: Array[InstrumentSwatch] = []
 var _undo_btn: Button = null
 var _redo_btn: Button = null
+var _reset_zoom_btn: Button = null
 
 var _selected_color_idx: int = 0
 var _last_drawing_tool: int = ColoringCanvas.Tool.CRAYON
@@ -96,6 +97,18 @@ func _build_layout() -> void:
 	clear_btn.pressed.connect(_on_clear_pressed)
 	top_bar.add_child(clear_btn)
 
+	_reset_zoom_btn = Button.new()
+	_reset_zoom_btn.text = "🔍  1×"
+	_reset_zoom_btn.custom_minimum_size = Vector2(180, 120)
+	_reset_zoom_btn.add_theme_font_size_override("font_size", 32)
+	ThemePalette.apply_wooden_button_style(_reset_zoom_btn, ThemePalette.PASTEL_SKY, ThemePalette.INK_DARK)
+	_reset_zoom_btn.visible = false
+	_reset_zoom_btn.pressed.connect(func():
+		AudioSynth.play_whoosh()
+		_canvas.reset_view()
+	)
+	top_bar.add_child(_reset_zoom_btn)
+
 	# Spacer leaving clean room on top-right for the 3.0s Parent Lock badge
 	var top_spacer := Control.new()
 	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -146,6 +159,7 @@ func _build_layout() -> void:
 	_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_canvas.history_changed.connect(_on_history_changed)
 	_canvas.bucket_filled.connect(func(): AudioSynth.play_bucket_plop())
+	_canvas.view_transform_changed.connect(_on_view_transform_changed)
 	canvas_pad.add_child(_canvas)
 
 	# --- BOTTOM COLOR CHOOSER TRAY ---
@@ -187,6 +201,9 @@ func _attach_overlays() -> void:
 	_parental_gate.stay_in_lines_changed.connect(func(enabled: bool):
 		_canvas.set_stay_in_lines(enabled)
 	)
+	_parental_gate.zoom_pan_changed.connect(func(enabled: bool):
+		_canvas.set_zoom_pan_enabled(enabled)
+	)
 	_parental_gate.save_gallery_requested.connect(_on_save_gallery_requested)
 	_parental_gate.exit_app_requested.connect(func():
 		_canvas.save_autosave()
@@ -201,6 +218,7 @@ func _attach_overlays() -> void:
 func _apply_initial_state() -> void:
 	_tool_dock.set_size_selector_mode(AppSettings.size_selector_mode)
 	_canvas.set_stay_in_lines(AppSettings.stay_in_lines)
+	_canvas.set_zoom_pan_enabled(AppSettings.zoom_pan_enabled)
 
 	var initial_color: Color = ThemePalette.DRAWING_COLORS[_selected_color_idx]["color"]
 	_canvas.set_color(initial_color)
@@ -215,6 +233,11 @@ func _apply_initial_state() -> void:
 	_update_canvas_aspect_ratio()
 	call_deferred("_update_canvas_aspect_ratio")
 	_on_history_changed(_canvas.can_undo(), _canvas.can_redo())
+
+
+func _on_view_transform_changed(z: float) -> void:
+	if _reset_zoom_btn != null:
+		_reset_zoom_btn.visible = z > 1.02
 
 
 func _update_canvas_aspect_ratio() -> void:

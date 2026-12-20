@@ -134,8 +134,21 @@ func _run_all_tests() -> void:
 			min_r = minf(min_r, composite.get_pixel(exp_x + dx, exp_y + dy).r)
 	_assert(min_r < 0.30, "Composite export preserves crisp dark outlines on top")
 
+	# 11. Test Advanced Mode 2-Finger Pinch Zoom & Pan
+	canvas.size = Vector2(1280, 800)
+	canvas.set_zoom_pan_enabled(true)
+	canvas.apply_pinch_zoom_pan(2.0, Vector2(-320, -200))
+	_assert(absf(canvas.zoom_scale - 2.0) < 0.001, "Zoom scale applies 2.0x in Advanced Mode")
+	_assert(canvas.pan_offset == Vector2(-320, -200), "Pan offset applies within valid bounds")
+	var mapped := canvas._local_to_canvas(Vector2(640, 400))
+	_assert(absf(mapped.x - 240.0) < 1.0 and absf(mapped.y - 150.0) < 1.0, "Zoomed screen coords map accurately to canvas coords")
+	canvas.apply_pinch_zoom_pan(2.0, Vector2(500, 500))
+	_assert(canvas.pan_offset == Vector2.ZERO, "Pan offset clamps to prevent overscrolling past top-left")
+	canvas.reset_view()
+	_assert(absf(canvas.zoom_scale - 1.0) < 0.001 and canvas.pan_offset == Vector2.ZERO, "Reset view restores 1.0x zoom and zero pan")
+
 	if _failures.is_empty():
-		print("=== ALL %d VERIFICATION CHECKS PASSED ===" % 19)
+		print("=== ALL %d VERIFICATION CHECKS PASSED ===" % 24)
 		quit(0)
 	else:
 		push_error("=== %d CHECKS FAILED ===" % _failures.size())

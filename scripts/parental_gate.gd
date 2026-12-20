@@ -14,6 +14,7 @@ extends CanvasLayer
 signal size_mode_changed(mode: String)
 signal stay_in_lines_changed(enabled: bool)
 signal sound_toggled(enabled: bool)
+signal zoom_pan_changed(enabled: bool)
 signal save_gallery_requested
 signal exit_app_requested
 
@@ -35,6 +36,7 @@ var _discrete_btn: Button = null
 var _slider_btn: Button = null
 var _stay_in_lines_check: CheckButton = null
 var _sound_check: CheckButton = null
+var _zoom_pan_check: CheckButton = null
 var _export_status_label: Label = null
 
 
@@ -155,7 +157,8 @@ func _check_two_finger_drag_unlock() -> void:
 	var s1: Vector2 = _two_finger_starts[keys[1]]
 	var c0: Vector2 = _two_finger_current[keys[0]]
 	var c1: Vector2 = _two_finger_current[keys[1]]
-	if s0.y < 600.0 and s1.y < 600.0:
+	var top_band: float = 160.0 if AppSettings.zoom_pan_enabled else 600.0
+	if s0.y < top_band and s1.y < top_band:
 		if (c0.y - s0.y) >= TWO_FINGER_DRAG_THRESHOLD and (c1.y - s1.y) >= TWO_FINGER_DRAG_THRESHOLD:
 			_two_finger_starts.clear()
 			_two_finger_current.clear()
@@ -191,6 +194,8 @@ func _sync_from_settings() -> void:
 	ThemePalette.apply_wooden_button_style(_slider_btn, ThemePalette.PASTEL_SKY, ThemePalette.INK_DARK, mode == "slider")
 	_stay_in_lines_check.button_pressed = AppSettings.stay_in_lines
 	_sound_check.button_pressed = AppSettings.sound_enabled
+	if _zoom_pan_check != null:
+		_zoom_pan_check.button_pressed = AppSettings.zoom_pan_enabled
 
 
 func _build_lock_overlay() -> void:
@@ -215,7 +220,7 @@ func _build_parent_modal() -> void:
 	_modal_backdrop.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1180, 920)
+	panel.custom_minimum_size = Vector2(1180, 1020)
 	panel.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.WARM_CREAM, ThemePalette.BIRCH_BORDER, 40, 8, 18))
 	center.add_child(panel)
 
@@ -313,6 +318,18 @@ func _build_parent_modal() -> void:
 		sound_toggled.emit(on)
 	)
 	vbox.add_child(_sound_check)
+
+	# 4. Advanced Mode: 2-Finger Pinch Zoom & Pan
+	_zoom_pan_check = CheckButton.new()
+	_zoom_pan_check.text = "Advanced Mode: 2-Finger Pinch Zoom & Pan"
+	_zoom_pan_check.custom_minimum_size = Vector2(0, 88)
+	_zoom_pan_check.add_theme_font_size_override("font_size", 32)
+	_zoom_pan_check.add_theme_color_override("font_color", ThemePalette.INK_DARK)
+	_zoom_pan_check.toggled.connect(func(on: bool):
+		AppSettings.set_zoom_pan_enabled(on)
+		zoom_pan_changed.emit(on)
+	)
+	vbox.add_child(_zoom_pan_check)
 
 	vbox.add_child(HSeparator.new())
 

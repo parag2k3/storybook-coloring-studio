@@ -13,6 +13,7 @@ extends Control
 signal history_changed(can_undo: bool, can_redo: bool)
 signal stroke_committed
 signal bucket_filled
+signal view_transform_changed(zoom_scale: float)
 
 enum Tool {
 	CRAYON,
@@ -30,14 +31,21 @@ const MAX_TOUCHES: int = 5
 const EDGE_PALM_MARGIN: float = 48.0
 const MAX_UNDO_STEPS: int = 20
 const AUTOSAVE_PATH: String = "user://autosave.png"
+const MIN_ZOOM: float = 1.0
+const MAX_ZOOM: float = 4.0
+const PINCH_CANCEL_STROKE_MSEC: int = 220
 
 var active_tool: int = Tool.CRAYON
 var active_color: Color = ThemePalette.DRAWING_COLORS[0]["color"]
 var brush_radius: float = 24.0
 var stay_in_lines: bool = false
+var zoom_pan_enabled: bool = false
+var zoom_scale: float = 1.0
+var pan_offset: Vector2 = Vector2.ZERO
 var current_page_id: String = "blank"
 var has_outline: bool = false
 
+var _viewport_content: Control = null
 var _paper_bg: ColorRect = null
 var _paint_rect: TextureRect = null
 var _outline_rect: TextureRect = null
@@ -65,6 +73,14 @@ var _scratch_mask: Image = null
 var _undo_stack: Array[PackedByteArray] = []
 var _redo_stack: Array[PackedByteArray] = []
 var _active_strokes: Dictionary = {}  # touch_index -> {"last_pos": Vector2, "region_id": int}
+var _raw_touches: Dictionary = {}     # touch_index -> Vector2 (local position for 2-finger pinch/pan)
+var _is_pinch_panning: bool = false
+var _pinch_ids: Array[int] = []
+var _pinch_start_dist: float = 1.0
+var _pinch_start_mid: Vector2 = Vector2.ZERO
+var _pinch_start_scale: float = 1.0
+var _pinch_start_pan: Vector2 = Vector2.ZERO
+var _stroke_start_msec: int = 0
 var _dirty_texture: bool = false
 var _stroke_snapshot_taken: bool = false
 var _autosave_timer: float = 0.0
@@ -76,6 +92,7 @@ func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_init_layers()
+	resized.connect(_on_canvas_resized)
 	_push_initial_history()
 
 
@@ -91,11 +108,16 @@ func _process(delta: float) -> void:
 
 
 func _init_layers() -> void:
+	_viewport_content = Control.new()
+	_viewport_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_viewport_content.size = size
+	add_child(_viewport_content)
+
 	_paper_bg = ColorRect.new()
 	_paper_bg.color = ThemePalette.PAPER_CREAM
 	_paper_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_paper_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_paper_bg)
+	_viewport_content.add_child(_paper_bg)
 
 	_paint_image = Image.create(CANVAS_W, CANVAS_H, false, Image.FORMAT_RGBA8)
 	_paint_image.fill(Color(0, 0, 0, 0))
@@ -107,19 +129,25 @@ func _init_layers() -> void:
 	_paint_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_paint_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_paint_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_paint_rect)
+	_viewport_content.add_child(_paint_rect)
 
 	_outline_rect = TextureRect.new()
 	_outline_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_outline_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_outline_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_outline_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_outline_rect)
+	_viewport_content.add_child(_outline_rect)
 
 	_outline_mask.resize(CANVAS_W * CANVAS_H)
 	_outline_mask.fill(0)
 	_region_map.resize(CANVAS_W * CANVAS_H)
 	_region_map.fill(0)
+
+
+func _on_canvas_resized() -> void:
+	if _viewport_content != null:
+		_viewport_content.size = size
+	apply_pinch_zoom_pan(zoom_scale, pan_offset)
 
 
 func set_tool(tool_id: int) -> void:
@@ -138,9 +166,43 @@ func set_stay_in_lines(enabled: bool) -> void:
 	stay_in_lines = enabled
 
 
+func set_zoom_pan_enabled(enabled: bool) -> void:
+	zoom_pan_enabled = enabled
+	if not enabled:
+		_raw_touches.clear()
+		_is_pinch_panning = false
+		_pinch_ids.clear()
+		reset_view()
+
+
+func reset_view() -> void:
+	apply_pinch_zoom_pan(1.0, Vector2.ZERO)
+
+
+func apply_pinch_zoom_pan(new_scale: float, new_pan: Vector2) -> void:
+	zoom_scale = clampf(new_scale, MIN_ZOOM, MAX_ZOOM)
+	var sz := size
+	if sz.x > 1.0 and sz.y > 1.0:
+		var min_pan := sz * (1.0 - zoom_scale)
+		pan_offset = Vector2(
+			clampf(new_pan.x, min_pan.x, 0.0),
+			clampf(new_pan.y, min_pan.y, 0.0)
+		)
+	else:
+		pan_offset = Vector2.ZERO if zoom_scale <= 1.001 else new_pan
+	if _viewport_content != null:
+		_viewport_content.scale = Vector2(zoom_scale, zoom_scale)
+		_viewport_content.position = pan_offset
+	view_transform_changed.emit(zoom_scale)
+
+
 func load_coloring_page(page_id: String, res_path: String, clear_paint: bool = true) -> void:
 	current_page_id = page_id
 	_active_strokes.clear()
+	_raw_touches.clear()
+	_is_pinch_panning = false
+	_pinch_ids.clear()
+	reset_view()
 	_outline_mask_ready = false
 	_region_map_ready = false
 	_region_mask_images.clear()
@@ -290,6 +352,9 @@ func _get_region_mask_image(region_id: int) -> Image:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		if zoom_pan_enabled:
+			_handle_zoom_pan_touch(st)
+			return
 		if st.pressed:
 			if _is_palm_edge_touch(st.position):
 				return
@@ -304,6 +369,9 @@ func _gui_input(event: InputEvent) -> void:
 
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		if zoom_pan_enabled:
+			_handle_zoom_pan_drag(sd)
+			return
 		if _active_strokes.has(sd.index):
 			_drag_pointer(sd.index, sd.position)
 			accept_event()
@@ -311,6 +379,14 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if zoom_pan_enabled and mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			var factor: float = 1.15 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else (1.0 / 1.15)
+			var anchor := (mb.position - pan_offset) / maxf(zoom_scale, 0.001)
+			var next_scale: float = clampf(zoom_scale * factor, MIN_ZOOM, MAX_ZOOM)
+			var next_pan: Vector2 = mb.position - anchor * next_scale
+			apply_pinch_zoom_pan(next_scale, next_pan)
+			accept_event()
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
@@ -328,6 +404,81 @@ func _gui_input(event: InputEvent) -> void:
 		if _active_strokes.has(-99):
 			_drag_pointer(-99, mm.position)
 			accept_event()
+
+
+func _handle_zoom_pan_touch(st: InputEventScreenTouch) -> void:
+	if st.pressed:
+		if not _is_pinch_panning and _raw_touches.is_empty() and _is_palm_edge_touch(st.position):
+			return
+		_raw_touches[st.index] = st.position
+		if _raw_touches.size() >= 2:
+			if not _is_pinch_panning:
+				_cancel_active_strokes_for_pinch()
+				_start_pinch_gesture()
+			accept_event()
+		elif not _is_pinch_panning:
+			_stroke_start_msec = Time.get_ticks_msec()
+			_begin_pointer(st.index, st.position)
+			accept_event()
+	else:
+		_raw_touches.erase(st.index)
+		if _is_pinch_panning:
+			if _raw_touches.is_empty():
+				_is_pinch_panning = false
+				_pinch_ids.clear()
+			elif _raw_touches.size() >= 2 and not (_raw_touches.has(_pinch_ids[0]) and _raw_touches.has(_pinch_ids[1])):
+				_start_pinch_gesture()
+			accept_event()
+		elif _active_strokes.has(st.index):
+			_end_pointer(st.index)
+			accept_event()
+
+
+func _handle_zoom_pan_drag(sd: InputEventScreenDrag) -> void:
+	if _raw_touches.has(sd.index):
+		_raw_touches[sd.index] = sd.position
+	if _is_pinch_panning:
+		if _pinch_ids.size() == 2 and _raw_touches.has(_pinch_ids[0]) and _raw_touches.has(_pinch_ids[1]):
+			var p0: Vector2 = _raw_touches[_pinch_ids[0]]
+			var p1: Vector2 = _raw_touches[_pinch_ids[1]]
+			var cur_dist: float = maxf(p0.distance_to(p1), 1.0)
+			var cur_mid: Vector2 = (p0 + p1) * 0.5
+			var new_scale: float = clampf(_pinch_start_scale * (cur_dist / maxf(_pinch_start_dist, 1.0)), MIN_ZOOM, MAX_ZOOM)
+			var content_anchor: Vector2 = (_pinch_start_mid - _pinch_start_pan) / maxf(_pinch_start_scale, 0.001)
+			var new_pan: Vector2 = cur_mid - content_anchor * new_scale
+			apply_pinch_zoom_pan(new_scale, new_pan)
+		accept_event()
+	elif _active_strokes.has(sd.index):
+		_drag_pointer(sd.index, sd.position)
+		accept_event()
+
+
+func _start_pinch_gesture() -> void:
+	_is_pinch_panning = true
+	var keys: Array = _raw_touches.keys()
+	if keys.size() < 2:
+		return
+	_pinch_ids = [int(keys[0]), int(keys[1])]
+	var p0: Vector2 = _raw_touches[_pinch_ids[0]]
+	var p1: Vector2 = _raw_touches[_pinch_ids[1]]
+	_pinch_start_dist = maxf(p0.distance_to(p1), 1.0)
+	_pinch_start_mid = (p0 + p1) * 0.5
+	_pinch_start_scale = zoom_scale
+	_pinch_start_pan = pan_offset
+
+
+func _cancel_active_strokes_for_pinch() -> void:
+	if _active_strokes.is_empty():
+		return
+	var elapsed: int = Time.get_ticks_msec() - _stroke_start_msec
+	_active_strokes.clear()
+	if _stroke_snapshot_taken:
+		_stroke_snapshot_taken = false
+		# If 2nd finger landed right after 1st finger, undo the brief accidental dot
+		if elapsed <= PINCH_CANCEL_STROKE_MSEC and can_undo():
+			undo()
+			_redo_stack.clear()
+			history_changed.emit(can_undo(), can_redo())
 
 
 func _is_palm_edge_touch(local_pos: Vector2) -> bool:
@@ -349,9 +500,10 @@ func _local_to_canvas(local_pos: Vector2) -> Vector2:
 	var sz := size
 	if sz.x <= 1.0 or sz.y <= 1.0:
 		return Vector2.ZERO
+	var content_pos := (local_pos - pan_offset) / maxf(zoom_scale, 0.001)
 	return Vector2(
-		clampf(local_pos.x / sz.x * float(CANVAS_W), 0.0, float(CANVAS_W - 1)),
-		clampf(local_pos.y / sz.y * float(CANVAS_H), 0.0, float(CANVAS_H - 1))
+		clampf(content_pos.x / sz.x * float(CANVAS_W), 0.0, float(CANVAS_W - 1)),
+		clampf(content_pos.y / sz.y * float(CANVAS_H), 0.0, float(CANVAS_H - 1))
 	)
 
 
