@@ -9,6 +9,7 @@ extends Control
 ## - Unified Splash Overlay + Unified 3.0s Parental Gate
 
 var _canvas: ColoringCanvas = null
+var _canvas_aspect: AspectRatioContainer = null
 var _tool_dock: ToolDock = null
 var _page_picker: PagePickerModal = null
 var _parental_gate: ParentalGate = null
@@ -18,6 +19,7 @@ var _redo_btn: Button = null
 
 var _selected_color_idx: int = 0
 var _last_drawing_tool: int = ColoringCanvas.Tool.CRAYON
+var _is_blank_page: bool = false
 
 
 func _ready() -> void:
@@ -114,22 +116,23 @@ func _build_layout() -> void:
 	_tool_dock.brush_radius_changed.connect(_on_brush_radius_changed)
 	mid_h.add_child(_tool_dock)
 
-	# Aspect-ratio-locked wrapper (16:10) so coloring pages and brushes never stretch
-	var canvas_aspect := AspectRatioContainer.new()
-	canvas_aspect.ratio = float(ColoringCanvas.CANVAS_W) / float(ColoringCanvas.CANVAS_H)
-	canvas_aspect.stretch_mode = AspectRatioContainer.STRETCH_FIT
-	canvas_aspect.alignment_horizontal = AspectRatioContainer.ALIGNMENT_CENTER
-	canvas_aspect.alignment_vertical = AspectRatioContainer.ALIGNMENT_CENTER
-	canvas_aspect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	canvas_aspect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid_h.add_child(canvas_aspect)
+	# Aspect-ratio wrapper: locked to 16:10 for coloring pages, expands to fill all space on Blank Paper
+	_canvas_aspect = AspectRatioContainer.new()
+	_canvas_aspect.ratio = float(ColoringCanvas.CANVAS_W) / float(ColoringCanvas.CANVAS_H)
+	_canvas_aspect.stretch_mode = AspectRatioContainer.STRETCH_FIT
+	_canvas_aspect.alignment_horizontal = AspectRatioContainer.ALIGNMENT_CENTER
+	_canvas_aspect.alignment_vertical = AspectRatioContainer.ALIGNMENT_CENTER
+	_canvas_aspect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_canvas_aspect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_canvas_aspect.resized.connect(_update_canvas_aspect_ratio)
+	mid_h.add_child(_canvas_aspect)
 
 	# Storybook wooden frame around the drawing paper
 	var canvas_frame := PanelContainer.new()
 	canvas_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	canvas_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	canvas_frame.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.BIRCH_WOOD, ThemePalette.BIRCH_BORDER, 36, 8, 14))
-	canvas_aspect.add_child(canvas_frame)
+	_canvas_aspect.add_child(canvas_frame)
 
 	var canvas_pad := MarginContainer.new()
 	canvas_pad.add_theme_constant_override("margin_left", 16)
@@ -206,9 +209,23 @@ func _apply_initial_state() -> void:
 	# Restore active coloring page + autosaved strokes
 	var saved_page_id: String = AppSettings.active_page_id
 	var page_path: String = _page_picker.get_page_path_by_id(saved_page_id)
+	_is_blank_page = page_path.is_empty()
 	_canvas.load_coloring_page(saved_page_id, page_path, true)
 	_canvas.load_autosave()
+	_update_canvas_aspect_ratio()
+	call_deferred("_update_canvas_aspect_ratio")
 	_on_history_changed(_canvas.can_undo(), _canvas.can_redo())
+
+
+func _update_canvas_aspect_ratio() -> void:
+	if _canvas_aspect == null:
+		return
+	if _is_blank_page:
+		var sz := _canvas_aspect.size
+		if sz.x > 1.0 and sz.y > 1.0:
+			_canvas_aspect.ratio = sz.x / sz.y
+	else:
+		_canvas_aspect.ratio = float(ColoringCanvas.CANVAS_W) / float(ColoringCanvas.CANVAS_H)
 
 
 func _on_color_picked(color_index: int, col: Color) -> void:
@@ -262,6 +279,8 @@ func _on_history_changed(can_undo: bool, can_redo: bool) -> void:
 
 func _on_page_selected(page_id: String, res_path: String) -> void:
 	AppSettings.set_active_page_id(page_id)
+	_is_blank_page = res_path.is_empty()
+	_update_canvas_aspect_ratio()
 	_canvas.load_coloring_page(page_id, res_path, true)
 
 
