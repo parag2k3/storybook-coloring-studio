@@ -183,8 +183,16 @@ func _run_all_tests() -> void:
 	canvas.draw_stroke_segment(Vector2(120, 260), Vector2(180, 260), -2)
 	_assert(canvas.get_paint_pixel(150, 260).a > 0.3, "Paintbrush directional bristle stroke paints cleanly")
 
+	# Zoomed brush sizing: 2x zoom halves canvas-space radius so on-screen size stays consistent
+	canvas.reset_view()
+	var r_1x: float = canvas._effective_radius()
+	canvas.apply_pinch_zoom_pan(2.0, Vector2.ZERO)
+	var r_2x: float = canvas._effective_radius()
+	_assert(absf(r_2x - r_1x * 0.5) < 0.25, "Brush radius scales inversely with zoom level")
+	canvas.reset_view()
+
 	if _failures.is_empty():
-		print("=== ALL %d VERIFICATION CHECKS PASSED ===" % 29)
+		print("=== ALL %d VERIFICATION CHECKS PASSED ===" % 30)
 		quit(0)
 	else:
 		push_error("=== %d CHECKS FAILED ===" % _failures.size())

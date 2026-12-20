@@ -630,8 +630,9 @@ func _find_nearest_region(px: int, py: int) -> int:
 # ---------------------------------------------------------------------------
 
 func _effective_radius() -> float:
-	# Scale logical radius to 640x400 paint buffer (matches 1280x800 visual size)
-	var r: float = brush_radius * (float(CANVAS_W) / float(EXPORT_W))
+	# Scale logical radius to 640x400 paint buffer and inversely with zoom_scale
+	# so on-screen stroke width matches the Size Picker even when zoomed in 2x-4x
+	var r: float = brush_radius * (float(CANVAS_W) / float(EXPORT_W)) / maxf(zoom_scale, 1.0)
 	match active_tool:
 		Tool.ERASER:
 			r *= 1.25
@@ -641,7 +642,7 @@ func _effective_radius() -> float:
 			r *= 1.05
 		Tool.PAINTBRUSH:
 			r *= 1.08
-	return maxf(3.0 if active_tool == Tool.PENCIL else 4.0, r)
+	return maxf(1.5, r)
 
 
 func _ensure_paper_masks() -> void:
@@ -913,7 +914,8 @@ func draw_stroke_segment(from_pos: Vector2, to_pos: Vector2, region_id: int = -2
 	var eff_r: float = _effective_radius()
 	var dist: float = from_pos.distance_to(to_pos)
 	var step_ratio: float = 0.22 if active_tool == Tool.PAINTBRUSH else (0.28 if active_tool == Tool.PENCIL else 0.32)
-	var step: float = maxf(2.0 if active_tool == Tool.PENCIL else 3.0, eff_r * step_ratio)
+	var min_step: float = 1.0 if zoom_scale > 1.1 else (2.0 if active_tool == Tool.PENCIL else 3.0)
+	var step: float = maxf(min_step, eff_r * step_ratio)
 	var steps: int = maxi(1, int(ceilf(dist / step)))
 	var stroke_angle: float = atan2(to_pos.y - from_pos.y, to_pos.x - from_pos.x) if dist > 0.5 else 0.0
 

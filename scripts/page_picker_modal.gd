@@ -12,9 +12,17 @@ var _manifest: Dictionary = {}
 var _active_category: String = "animals"
 var _backdrop: ColorRect = null
 var _cat_bar: HBoxContainer = null
+var _scroll: ScrollContainer = null
 var _grid: GridContainer = null
 var _cat_buttons: Dictionary = {}
 var _thumb_cache: Dictionary = {}
+
+var _drag_touch_id: int = -1
+var _drag_start_y: float = 0.0
+var _drag_start_scroll: int = 0
+var _drag_moved: bool = false
+var _suppress_card_until_msec: int = 0
+const SCROLL_DRAG_THRESHOLD: float = 18.0
 
 
 func _ready() -> void:
@@ -22,6 +30,33 @@ func _ready() -> void:
 	_load_manifest()
 	_build_modal()
 	visible = false
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or _scroll == null:
+		return
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			if _drag_touch_id == -1 and _scroll.get_global_rect().has_point(st.position):
+				_drag_touch_id = st.index
+				_drag_start_y = st.position.y
+				_drag_start_scroll = _scroll.scroll_vertical
+				_drag_moved = false
+		elif st.index == _drag_touch_id:
+			if _drag_moved:
+				_suppress_card_until_msec = Time.get_ticks_msec() + 180
+			_drag_touch_id = -1
+			_drag_moved = false
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if sd.index == _drag_touch_id:
+			var dy: float = sd.position.y - _drag_start_y
+			if absf(dy) >= SCROLL_DRAG_THRESHOLD:
+				_drag_moved = true
+			if _drag_moved:
+				_scroll.scroll_vertical = maxi(0, _drag_start_scroll - int(roundf(dy)))
+				get_viewport().set_input_as_handled()
 
 
 func _load_manifest() -> void:
@@ -52,11 +87,15 @@ func get_all_pages() -> Array:
 
 func open_picker() -> void:
 	visible = true
+	_drag_touch_id = -1
+	_drag_moved = false
 	_select_category(_active_category)
 
 
 func close_picker() -> void:
 	visible = false
+	_drag_touch_id = -1
+	_drag_moved = false
 
 
 func _build_modal() -> void:
@@ -136,21 +175,27 @@ func _build_modal() -> void:
 		_cat_buttons[cid] = btn
 
 	# Scrollable visual thumbnail grid
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root_v.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.follow_focus = false
+	_scroll.scroll_deadzone = int(SCROLL_DRAG_THRESHOLD)
+	root_v.add_child(_scroll)
 
 	_grid = GridContainer.new()
 	_grid.columns = 3
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.add_theme_constant_override("h_separation", 28)
 	_grid.add_theme_constant_override("v_separation", 28)
-	scroll.add_child(_grid)
+	_grid.mouse_filter = Control.MOUSE_FILTER_PASS
+	_scroll.add_child(_grid)
 
 
 func _select_category(cat_id: String) -> void:
 	_active_category = cat_id
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
 	for cid in _cat_buttons.keys():
 		var btn: Button = _cat_buttons[cid]
 		var bg: Color = btn.get_meta("accent_bg", ThemePalette.BIRCH_WOOD)
@@ -176,6 +221,7 @@ func _add_page_card(page_data: Dictionary) -> void:
 	var card := Button.new()
 	card.custom_minimum_size = Vector2(640, 440)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	ThemePalette.apply_wooden_button_style(card, ThemePalette.PAPER_CREAM, ThemePalette.INK_DARK, false)
 
 	var vbox := VBoxContainer.new()
@@ -224,6 +270,8 @@ func _add_page_card(page_data: Dictionary) -> void:
 	vbox.add_child(lbl)
 
 	card.pressed.connect(func():
+		if _drag_moved or Time.get_ticks_msec() < _suppress_card_until_msec:
+			return
 		AudioSynth.play_success_chime()
 		close_picker()
 		page_selected.emit(pid, ppath)
