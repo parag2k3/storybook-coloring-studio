@@ -105,20 +105,39 @@ jobs:
           lines = text.splitlines()
           seen = set()
           out = []
+          in_android_opts = False
+          flushed = False
           for line in lines:
-              replaced = False
-              for k, v in updates.items():
-                  if line.startswith(f"{k}="):
-                      out.append(f"{k}={v}")
-                      seen.add(k)
-                      replaced = True
-                      break
-              if not replaced:
+              stripped = line.strip()
+              if stripped == "[preset.0.options]":
+                  in_android_opts = True
+                  out.append(line)
+                  continue
+              if in_android_opts and stripped.startswith("[") and stripped.endswith("]"):
+                  missing = [f"{k}={v}" for k, v in updates.items() if k not in seen]
+                  if missing:
+                      out.extend(missing)
+                  flushed = True
+                  in_android_opts = False
+                  out.append(line)
+                  continue
+              if in_android_opts:
+                  replaced = False
+                  for k, v in updates.items():
+                      if line.startswith(f"{k}="):
+                          out.append(f"{k}={v}")
+                          seen.add(k)
+                          replaced = True
+                          break
+                  if not replaced:
+                      out.append(line)
+              else:
                   out.append(line)
 
-          missing = [f"{k}={v}" for k, v in updates.items() if k not in seen]
-          if missing:
-              out.extend(missing)
+          if not flushed:
+              missing = [f"{k}={v}" for k, v in updates.items() if k not in seen]
+              if missing:
+                  out.extend(missing)
 
           p.write_text("\n".join(out) + "\n", encoding="utf-8")
           PYCFG
