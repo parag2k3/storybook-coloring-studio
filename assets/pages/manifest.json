@@ -158,6 +158,12 @@
       "path": "res://assets/pages/outside/camping_tent.png"
     },
     {
+      "id": "outside_snowman",
+      "category": "outside",
+      "title": "Happy Snowman",
+      "path": "res://assets/pages/outside/snowman.png"
+    },
+    {
       "id": "house_school_cozy_house",
       "category": "house_school",
       "title": "Cozy House",
@@ -180,6 +186,18 @@
       "category": "house_school",
       "title": "Cozy Kitchen",
       "path": "res://assets/pages/house_school/kitchen.png"
+    },
+    {
+      "id": "house_school_classroom",
+      "category": "house_school",
+      "title": "Art Classroom",
+      "path": "res://assets/pages/house_school/classroom.png"
+    },
+    {
+      "id": "house_school_playground",
+      "category": "house_school",
+      "title": "Playground Slide",
+      "path": "res://assets/pages/house_school/playground.png"
     },
     {
       "id": "underwater_whale_fish",
@@ -212,6 +230,18 @@
       "path": "res://assets/pages/underwater/jellyfish.png"
     },
     {
+      "id": "underwater_dolphin",
+      "category": "underwater",
+      "title": "Playful Dolphin",
+      "path": "res://assets/pages/underwater/dolphin.png"
+    },
+    {
+      "id": "underwater_treasure_chest",
+      "category": "underwater",
+      "title": "Treasure Chest",
+      "path": "res://assets/pages/underwater/treasure_chest.png"
+    },
+    {
       "id": "space_rocket_planets",
       "category": "space",
       "title": "Rocket & Planets",
@@ -240,6 +270,12 @@
       "category": "space",
       "title": "Flying Saucer",
       "path": "res://assets/pages/space/flying_saucer.png"
+    },
+    {
+      "id": "space_space_station",
+      "category": "space",
+      "title": "Space Station",
+      "path": "res://assets/pages/space/space_station.png"
     }
   ]
 }
