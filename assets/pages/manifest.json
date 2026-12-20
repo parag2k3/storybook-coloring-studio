@@ -68,6 +68,24 @@
       "path": "res://assets/pages/animals/butterfly.png"
     },
     {
+      "id": "animals_puppy",
+      "category": "animals",
+      "title": "Playful Puppy",
+      "path": "res://assets/pages/animals/puppy.png"
+    },
+    {
+      "id": "animals_bear",
+      "category": "animals",
+      "title": "Friendly Bear",
+      "path": "res://assets/pages/animals/bear.png"
+    },
+    {
+      "id": "animals_giraffe",
+      "category": "animals",
+      "title": "Gentle Giraffe",
+      "path": "res://assets/pages/animals/giraffe.png"
+    },
+    {
       "id": "vehicles_fire_truck",
       "category": "vehicles",
       "title": "Fire Truck",
@@ -84,6 +102,30 @@
       "category": "vehicles",
       "title": "Propeller Airplane",
       "path": "res://assets/pages/vehicles/airplane.png"
+    },
+    {
+      "id": "vehicles_excavator",
+      "category": "vehicles",
+      "title": "Digging Excavator",
+      "path": "res://assets/pages/vehicles/excavator.png"
+    },
+    {
+      "id": "vehicles_sailboat",
+      "category": "vehicles",
+      "title": "Happy Sailboat",
+      "path": "res://assets/pages/vehicles/sailboat.png"
+    },
+    {
+      "id": "vehicles_helicopter",
+      "category": "vehicles",
+      "title": "Friendly Helicopter",
+      "path": "res://assets/pages/vehicles/helicopter.png"
+    },
+    {
+      "id": "vehicles_tractor",
+      "category": "vehicles",
+      "title": "Farm Tractor",
+      "path": "res://assets/pages/vehicles/tractor.png"
     },
     {
       "id": "outside_sunny_park",
@@ -104,6 +146,18 @@
       "path": "res://assets/pages/outside/rainbow_garden.png"
     },
     {
+      "id": "outside_sandcastle",
+      "category": "outside",
+      "title": "Beach Sandcastle",
+      "path": "res://assets/pages/outside/sandcastle.png"
+    },
+    {
+      "id": "outside_camping_tent",
+      "category": "outside",
+      "title": "Camping Tent",
+      "path": "res://assets/pages/outside/camping_tent.png"
+    },
+    {
       "id": "house_school_cozy_house",
       "category": "house_school",
       "title": "Cozy House",
@@ -120,6 +174,12 @@
       "category": "house_school",
       "title": "School & Bus",
       "path": "res://assets/pages/house_school/school_bus.png"
+    },
+    {
+      "id": "house_school_kitchen",
+      "category": "house_school",
+      "title": "Cozy Kitchen",
+      "path": "res://assets/pages/house_school/kitchen.png"
     },
     {
       "id": "underwater_whale_fish",
@@ -140,6 +200,18 @@
       "path": "res://assets/pages/underwater/submarine.png"
     },
     {
+      "id": "underwater_sea_turtle",
+      "category": "underwater",
+      "title": "Sea Turtle",
+      "path": "res://assets/pages/underwater/sea_turtle.png"
+    },
+    {
+      "id": "underwater_jellyfish",
+      "category": "underwater",
+      "title": "Friendly Jellyfish",
+      "path": "res://assets/pages/underwater/jellyfish.png"
+    },
+    {
       "id": "space_rocket_planets",
       "category": "space",
       "title": "Rocket & Planets",
@@ -156,6 +228,18 @@
       "category": "space",
       "title": "Moon & Stars",
       "path": "res://assets/pages/space/moon_stars.png"
+    },
+    {
+      "id": "space_alien",
+      "category": "space",
+      "title": "Friendly Alien",
+      "path": "res://assets/pages/space/alien.png"
+    },
+    {
+      "id": "space_flying_saucer",
+      "category": "space",
+      "title": "Flying Saucer",
+      "path": "res://assets/pages/space/flying_saucer.png"
     }
   ]
 }
