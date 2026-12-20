@@ -7,3 +7,5 @@ export_credentials.cfg
 __pycache__/
 *.pyc
 .DS_Store
+build/
+

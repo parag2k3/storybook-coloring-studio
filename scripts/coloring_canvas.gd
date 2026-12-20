@@ -845,6 +845,9 @@ func _schedule_autosave() -> void:
 func save_autosave_async() -> void:
 	if _paint_image == null:
 		return
+	if OS.has_feature("web"):
+		save_autosave()
+		return
 	if _autosave_task_id != -1 and not WorkerThreadPool.is_task_completed(_autosave_task_id):
 		return
 	var snap: Image = _paint_image.duplicate()
@@ -894,6 +897,12 @@ func export_to_gallery() -> String:
 	var filename := "storybook_%04d%02d%02d_%02d%02d%02d.png" % [
 		dt["year"], dt["month"], dt["day"], dt["hour"], dt["minute"], dt["second"]
 	]
+	if OS.has_feature("web"):
+		var png_bytes: PackedByteArray = composite.save_png_to_buffer()
+		if png_bytes.is_empty():
+			return ""
+		JavaScriptBridge.download_buffer(png_bytes, filename, "image/png")
+		return filename
 	var export_dir: String = ""
 	if OS.get_name() == "Android":
 		var pic_dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
