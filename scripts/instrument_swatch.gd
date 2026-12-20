@@ -12,21 +12,28 @@ var color_index: int = 0
 var swatch_color: Color = Color.RED
 var display_tool: int = ColoringCanvas.Tool.CRAYON
 var is_selected: bool = false
+var compact: bool = false
 
 var _lift_offset: float = 0.0
 var _target_lift: float = 0.0
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(148, 178)
+	_apply_min_size()
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_update_target_lift()
 
 
-func setup(idx: int, col: Color, tool_id: int, selected: bool) -> void:
+func _apply_min_size() -> void:
+	custom_minimum_size = Vector2(124, 120) if compact else Vector2(148, 178)
+
+
+func setup(idx: int, col: Color, tool_id: int, selected: bool, is_compact: bool = false) -> void:
 	color_index = idx
 	swatch_color = col
+	compact = is_compact
+	_apply_min_size()
 	if tool_id != ColoringCanvas.Tool.ERASER:
 		display_tool = tool_id
 	is_selected = selected
@@ -50,7 +57,7 @@ func set_selected(selected: bool) -> void:
 
 
 func _update_target_lift() -> void:
-	_target_lift = -26.0 if is_selected else 0.0
+	_target_lift = (-18.0 if compact else -26.0) if is_selected else 0.0
 	set_process(true)
 
 
@@ -80,10 +87,12 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var w: float = size.x
-	var h: float = size.y
+	var s: float = clampf(size.y / 178.0, 0.58, 1.0) if compact else 1.0
+	var w: float = size.x / s
+	var h: float = size.y / s
 	var cx: float = w * 0.5
 	var base_y: float = h + 18.0 + _lift_offset
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
 
 	# Soft warm selection glow behind active instrument
 	if is_selected:

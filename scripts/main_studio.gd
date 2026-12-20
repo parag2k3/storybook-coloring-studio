@@ -14,6 +14,8 @@ var _tool_dock: ToolDock = null
 var _page_picker: PagePickerModal = null
 var _parental_gate: ParentalGate = null
 var _swatches: Array[InstrumentSwatch] = []
+var _tray_panel: PanelContainer = null
+var _swatch_grid: GridContainer = null
 var _undo_btn: Button = null
 var _redo_btn: Button = null
 var _reset_zoom_btn: Button = null
@@ -163,30 +165,55 @@ func _build_layout() -> void:
 	canvas_pad.add_child(_canvas)
 
 	# --- BOTTOM COLOR CHOOSER TRAY ---
-	var tray_panel := PanelContainer.new()
-	tray_panel.custom_minimum_size = Vector2(0, 198)
-	tray_panel.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.WARM_CREAM, ThemePalette.BIRCH_BORDER, 32, 6, 12))
-	main_v.add_child(tray_panel)
+	_tray_panel = PanelContainer.new()
+	_tray_panel.custom_minimum_size = Vector2(0, 198)
+	_tray_panel.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.WARM_CREAM, ThemePalette.BIRCH_BORDER, 32, 6, 12))
+	main_v.add_child(_tray_panel)
 
 	var tray_margin := MarginContainer.new()
 	tray_margin.add_theme_constant_override("margin_left", 18)
 	tray_margin.add_theme_constant_override("margin_right", 18)
 	tray_margin.add_theme_constant_override("margin_top", 8)
 	tray_margin.add_theme_constant_override("margin_bottom", 6)
-	tray_panel.add_child(tray_margin)
+	_tray_panel.add_child(tray_margin)
 
-	var swatch_row := HBoxContainer.new()
-	swatch_row.add_theme_constant_override("separation", 8)
-	swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	tray_margin.add_child(swatch_row)
+	_swatch_grid = GridContainer.new()
+	_swatch_grid.columns = 12
+	_swatch_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_swatch_grid.add_theme_constant_override("h_separation", 8)
+	_swatch_grid.add_theme_constant_override("v_separation", 4)
+	tray_margin.add_child(_swatch_grid)
 
-	for i in range(ThemePalette.DRAWING_COLORS.size()):
-		var col: Color = ThemePalette.DRAWING_COLORS[i]["color"]
+	_rebuild_color_tray(false)
+
+
+func _rebuild_color_tray(advanced: bool) -> void:
+	if _swatch_grid == null or _tray_panel == null:
+		return
+	for child in _swatch_grid.get_children():
+		child.queue_free()
+	_swatches.clear()
+
+	var palette: Array[Dictionary] = ThemePalette.ADVANCED_DRAWING_COLORS if advanced else ThemePalette.DRAWING_COLORS
+	_tray_panel.custom_minimum_size = Vector2(0, 268) if advanced else Vector2(0, 198)
+	if _selected_color_idx >= palette.size():
+		_selected_color_idx = _selected_color_idx % palette.size()
+
+	var active_display_tool: int = _last_drawing_tool
+	for i in range(palette.size()):
+		var col: Color = palette[i]["color"]
 		var sw := InstrumentSwatch.new()
-		sw.setup(i, col, ColoringCanvas.Tool.CRAYON, i == _selected_color_idx)
+		sw.setup(i, col, active_display_tool, i == _selected_color_idx, advanced)
 		sw.color_picked.connect(_on_color_picked)
-		swatch_row.add_child(sw)
+		_swatch_grid.add_child(sw)
 		_swatches.append(sw)
+
+	var cur_col: Color = palette[_selected_color_idx]["color"]
+	if _canvas != null:
+		_canvas.set_color(cur_col)
+	if _tool_dock != null:
+		_tool_dock.set_active_color(cur_col)
+	call_deferred("_update_canvas_aspect_ratio")
 
 
 func _attach_overlays() -> void:
@@ -203,6 +230,7 @@ func _attach_overlays() -> void:
 	)
 	_parental_gate.zoom_pan_changed.connect(func(enabled: bool):
 		_canvas.set_zoom_pan_enabled(enabled)
+		_rebuild_color_tray(enabled)
 	)
 	_parental_gate.save_gallery_requested.connect(_on_save_gallery_requested)
 	_parental_gate.exit_app_requested.connect(func():
@@ -219,10 +247,7 @@ func _apply_initial_state() -> void:
 	_tool_dock.set_size_selector_mode(AppSettings.size_selector_mode)
 	_canvas.set_stay_in_lines(AppSettings.stay_in_lines)
 	_canvas.set_zoom_pan_enabled(AppSettings.zoom_pan_enabled)
-
-	var initial_color: Color = ThemePalette.DRAWING_COLORS[_selected_color_idx]["color"]
-	_canvas.set_color(initial_color)
-	_tool_dock.set_active_color(initial_color)
+	_rebuild_color_tray(AppSettings.zoom_pan_enabled)
 
 	# Restore active coloring page + autosaved strokes
 	var saved_page_id: String = AppSettings.active_page_id

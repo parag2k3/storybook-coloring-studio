@@ -146,9 +146,10 @@ func _run_all_tests() -> void:
 	_assert(canvas.pan_offset == Vector2.ZERO, "Pan offset clamps to prevent overscrolling past top-left")
 	canvas.reset_view()
 	_assert(absf(canvas.zoom_scale - 1.0) < 0.001 and canvas.pan_offset == Vector2.ZERO, "Reset view restores 1.0x zoom and zero pan")
+	_assert(ThemePalette.ADVANCED_DRAWING_COLORS.size() == ThemePalette.DRAWING_COLORS.size() * 2, "Advanced Mode doubles palette to 24 colors")
 
 	if _failures.is_empty():
-		print("=== ALL %d VERIFICATION CHECKS PASSED ===" % 24)
+		print("=== ALL %d VERIFICATION CHECKS PASSED ===" % 25)
 		quit(0)
 	else:
 		push_error("=== %d CHECKS FAILED ===" % _failures.size())

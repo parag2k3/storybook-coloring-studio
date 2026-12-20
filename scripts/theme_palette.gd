@@ -42,6 +42,36 @@ const DRAWING_COLORS: Array[Dictionary] = [
 	{"name": "Charcoal", "color": Color("#2E2A28")},
 ]
 
+# 24 drawing colors (2 rows x 12 columns) for Advanced Mode
+const ADVANCED_DRAWING_COLORS: Array[Dictionary] = [
+	# Row 1: 12 core colors
+	{"name": "Red", "color": Color("#E05A47")},
+	{"name": "Orange", "color": Color("#F48C3B")},
+	{"name": "Yellow", "color": Color("#F6C945")},
+	{"name": "Lime", "color": Color("#90C952")},
+	{"name": "Green", "color": Color("#3CA36C")},
+	{"name": "Teal", "color": Color("#3B8EA5")},
+	{"name": "Sky Blue", "color": Color("#55A6E8")},
+	{"name": "Royal Blue", "color": Color("#4663C7")},
+	{"name": "Purple", "color": Color("#8D62C9")},
+	{"name": "Pink", "color": Color("#EA72A4")},
+	{"name": "Brown", "color": Color("#8D5B3E")},
+	{"name": "Charcoal", "color": Color("#2E2A28")},
+	# Row 2: 12 complementary light & deep shades aligned by color family
+	{"name": "Crimson", "color": Color("#B83232")},
+	{"name": "Peach", "color": Color("#F7B28B")},
+	{"name": "Lemon", "color": Color("#FCE588")},
+	{"name": "Mint", "color": Color("#7CD9B4")},
+	{"name": "Forest", "color": Color("#266D4B")},
+	{"name": "Aqua", "color": Color("#5CC8D7")},
+	{"name": "Periwinkle", "color": Color("#8DA9F0")},
+	{"name": "Navy", "color": Color("#283A7A")},
+	{"name": "Lavender", "color": Color("#C2A6E8")},
+	{"name": "Magenta", "color": Color("#C93B87")},
+	{"name": "Tan", "color": Color("#D4A373")},
+	{"name": "Silver Gray", "color": Color("#9EA7B0")},
+]
+
 
 static func make_storybook_panel(
 	bg_color: Color = WARM_CREAM,
