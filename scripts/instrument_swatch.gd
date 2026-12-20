@@ -106,10 +106,12 @@ func _draw() -> void:
 			_draw_marker(cx, base_y)
 		ColoringCanvas.Tool.PAINTBRUSH:
 			_draw_paintbrush(cx, base_y)
+		ColoringCanvas.Tool.PENCIL:
+			_draw_pencil(cx, base_y)
 		ColoringCanvas.Tool.BUCKET:
 			_draw_bucket(cx, h * 0.58 + _lift_offset)
 		_:
-			_draw_crayon(cx, base_y)
+			_draw_paintbrush(cx, base_y)
 
 
 func _draw_crayon(cx: float, base_y: float) -> void:
@@ -226,6 +228,53 @@ func _draw_paintbrush(cx: float, base_y: float) -> void:
 	draw_colored_polygon(bristle_pts, swatch_color)
 	draw_circle(Vector2(cx - 7, ferrule_top - 20), 6.0, Color(1, 1, 1, 0.35))
 	draw_polyline(bristle_pts, ink, 3.5, true)
+
+
+func _draw_pencil(cx: float, base_y: float) -> void:
+	var bw: float = 40.0
+	var bh: float = 112.0
+	var top_y: float = base_y - bh
+	var tip_y: float = top_y - 52.0
+	var lead_y: float = top_y - 34.0
+	var ink := ThemePalette.INK_DARK
+
+	# Drop shadow
+	draw_rect(Rect2(cx - bw * 0.5 + 5, top_y + 4, bw, bh), Color(0.2, 0.14, 0.1, 0.2))
+
+	# Hexagonal colored wood barrel (3 shaded facets)
+	draw_rect(Rect2(cx - bw * 0.5, top_y, bw, bh), swatch_color)
+	draw_rect(Rect2(cx - bw * 0.5, top_y, bw * 0.30, bh), swatch_color.lightened(0.20))
+	draw_rect(Rect2(cx + bw * 0.20, top_y, bw * 0.30, bh), swatch_color.darkened(0.18))
+	draw_line(Vector2(cx - bw * 0.20, top_y), Vector2(cx - bw * 0.20, base_y), Color(1, 1, 1, 0.25), 2.0)
+	draw_line(Vector2(cx + bw * 0.20, top_y), Vector2(cx + bw * 0.20, base_y), Color(0, 0, 0, 0.18), 2.0)
+
+	# Shaved tan wood cone
+	var wood_pts := PackedVector2Array([
+		Vector2(cx - bw * 0.5, top_y + 2),
+		Vector2(cx, tip_y),
+		Vector2(cx + bw * 0.5, top_y + 2),
+	])
+	draw_colored_polygon(wood_pts, ThemePalette.BIRCH_WOOD)
+
+	# Colored graphite lead tip
+	var lead_w: float = bw * 0.18
+	var lead_pts := PackedVector2Array([
+		Vector2(cx - lead_w, lead_y),
+		Vector2(cx, tip_y),
+		Vector2(cx + lead_w, lead_y),
+	])
+	draw_colored_polygon(lead_pts, swatch_color)
+
+	# Clean storybook outline
+	var outline_pts := PackedVector2Array([
+		Vector2(cx - bw * 0.5, base_y),
+		Vector2(cx - bw * 0.5, top_y),
+		Vector2(cx, tip_y),
+		Vector2(cx + bw * 0.5, top_y),
+		Vector2(cx + bw * 0.5, base_y),
+	])
+	draw_polyline(outline_pts, ink, 3.8, true)
+	draw_line(Vector2(cx - bw * 0.5, top_y), Vector2(cx + bw * 0.5, top_y), ink, 3.0)
 
 
 func _draw_bucket(cx: float, cy: float) -> void:

@@ -13,11 +13,13 @@ const DISCRETE_RADII: Array[float] = [14.0, 26.0, 40.0]
 const SLIDER_MIN_RADIUS: float = 10.0
 const SLIDER_MAX_RADIUS: float = 44.0
 
-var _selected_tool: int = ColoringCanvas.Tool.CRAYON
+var _selected_tool: int = ColoringCanvas.Tool.PAINTBRUSH
 var _size_mode: String = "discrete"
 var _discrete_index: int = 1
 var _current_radius: float = 26.0
+var _advanced_mode: bool = false
 
+var _dock_vbox: VBoxContainer = null
 var _tool_buttons: Dictionary = {}  # tool_id -> ToolIconButton
 var _discrete_box: HBoxContainer = null
 var _discrete_buttons: Array[Button] = []
@@ -33,7 +35,7 @@ class ToolIconButton extends Button:
 
 	func _draw() -> void:
 		var cx: float = size.x * 0.5
-		var cy: float = size.y * 0.44
+		var cy: float = size.y * 0.43
 		var ink := ThemePalette.INK_DARK
 
 		match tool_id:
@@ -73,6 +75,32 @@ class ToolIconButton extends Button:
 				])
 				draw_colored_polygon(bpts, accent_color)
 				draw_polyline(bpts, ink, 3.5, true)
+
+			ColoringCanvas.Tool.PENCIL:
+				# Sharp wooden colored pencil icon
+				var body_pts := PackedVector2Array([
+					Vector2(cx - 28, cy + 30),
+					Vector2(cx + 10, cy - 18),
+					Vector2(cx + 22, cy - 8),
+					Vector2(cx - 16, cy + 40),
+				])
+				draw_colored_polygon(body_pts, accent_color)
+				draw_polyline(PackedVector2Array([body_pts[0], body_pts[1], body_pts[2], body_pts[3], body_pts[0]]), ink, 3.5, true)
+				# Shaved tan wood cone
+				var wood_pts := PackedVector2Array([
+					Vector2(cx + 10, cy - 18),
+					Vector2(cx + 30, cy - 32),
+					Vector2(cx + 22, cy - 8),
+				])
+				draw_colored_polygon(wood_pts, ThemePalette.BIRCH_WOOD)
+				draw_polyline(PackedVector2Array([wood_pts[0], wood_pts[1], wood_pts[2], wood_pts[0]]), ink, 3.5, true)
+				# Colored graphite tip
+				var tip_pts := PackedVector2Array([
+					Vector2(cx + 22, cy - 26),
+					Vector2(cx + 30, cy - 32),
+					Vector2(cx + 26, cy - 20),
+				])
+				draw_colored_polygon(tip_pts, accent_color)
 
 			ColoringCanvas.Tool.BUCKET:
 				# Paint bucket with colorful splash
@@ -131,20 +159,21 @@ func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 16)
 	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
 	add_child(margin)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	margin.add_child(vbox)
+	_dock_vbox = VBoxContainer.new()
+	_dock_vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(_dock_vbox)
 
 	var tools := [
-		{"id": ColoringCanvas.Tool.CRAYON, "label": "Crayon", "bg": ThemePalette.PASTEL_PEACH},
-		{"id": ColoringCanvas.Tool.MARKER, "label": "Marker", "bg": ThemePalette.PASTEL_SKY},
-		{"id": ColoringCanvas.Tool.PAINTBRUSH, "label": "Brush", "bg": ThemePalette.PASTEL_MINT},
-		{"id": ColoringCanvas.Tool.BUCKET, "label": "Fill", "bg": ThemePalette.PASTEL_LAVENDER},
-		{"id": ColoringCanvas.Tool.ERASER, "label": "Eraser", "bg": ThemePalette.WARM_CREAM},
+		{"id": ColoringCanvas.Tool.PAINTBRUSH, "label": "Brush", "bg": ThemePalette.PASTEL_MINT, "advanced_only": false},
+		{"id": ColoringCanvas.Tool.BUCKET, "label": "Fill", "bg": ThemePalette.PASTEL_LAVENDER, "advanced_only": false},
+		{"id": ColoringCanvas.Tool.CRAYON, "label": "Crayon", "bg": ThemePalette.PASTEL_PEACH, "advanced_only": true},
+		{"id": ColoringCanvas.Tool.MARKER, "label": "Marker", "bg": ThemePalette.PASTEL_SKY, "advanced_only": true},
+		{"id": ColoringCanvas.Tool.PENCIL, "label": "Pencil", "bg": ThemePalette.PASTEL_BUTTER, "advanced_only": true},
+		{"id": ColoringCanvas.Tool.ERASER, "label": "Eraser", "bg": ThemePalette.WARM_CREAM, "advanced_only": false},
 	]
 
 	for t in tools:
@@ -155,12 +184,13 @@ func _build_ui() -> void:
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.add_theme_font_size_override("font_size", 24)
 		btn.set_meta("base_bg", t["bg"])
+		btn.set_meta("advanced_only", t["advanced_only"])
 		btn.pressed.connect(_on_tool_pressed.bind(t["id"]))
-		vbox.add_child(btn)
+		_dock_vbox.add_child(btn)
 		_tool_buttons[t["id"]] = btn
 
 	var sep := HSeparator.new()
-	vbox.add_child(sep)
+	_dock_vbox.add_child(sep)
 
 	# Size selector header
 	var size_lbl := Label.new()
@@ -168,13 +198,13 @@ func _build_ui() -> void:
 	size_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	size_lbl.add_theme_font_size_override("font_size", 24)
 	size_lbl.add_theme_color_override("font_color", ThemePalette.INK_DARK)
-	vbox.add_child(size_lbl)
+	_dock_vbox.add_child(size_lbl)
 
 	# Mode A: 3 chunky visual dots (default for 2-4yo)
 	_discrete_box = HBoxContainer.new()
 	_discrete_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_discrete_box.add_theme_constant_override("separation", 10)
-	vbox.add_child(_discrete_box)
+	_dock_vbox.add_child(_discrete_box)
 
 	var dot_visual_radii: Array[float] = [10.0, 17.0, 24.0]
 	for i in range(3):
@@ -195,7 +225,7 @@ func _build_ui() -> void:
 	_slider_box = VBoxContainer.new()
 	_slider_box.visible = false
 	_slider_box.add_theme_constant_override("separation", 8)
-	vbox.add_child(_slider_box)
+	_dock_vbox.add_child(_slider_box)
 
 	_slider_preview = SizeDotPreview.new()
 	_slider_preview.custom_minimum_size = Vector2(120, 68)
@@ -211,8 +241,22 @@ func _build_ui() -> void:
 	_size_slider.value_changed.connect(_on_slider_changed)
 	_slider_box.add_child(_size_slider)
 
+	set_advanced_mode(_advanced_mode)
 	_refresh_tool_styles()
 	_refresh_discrete_styles()
+
+
+func set_advanced_mode(enabled: bool) -> void:
+	_advanced_mode = enabled
+	if _dock_vbox != null:
+		_dock_vbox.add_theme_constant_override("separation", 10 if enabled else 14)
+	var btn_h: float = 122.0 if enabled else 142.0  # Always >= 120px toddler target
+	for tid in _tool_buttons.keys():
+		var btn: ToolIconButton = _tool_buttons[tid]
+		var adv_only: bool = bool(btn.get_meta("advanced_only", false))
+		btn.visible = (not adv_only) or enabled
+		btn.custom_minimum_size = Vector2(180, btn_h)
+		btn.queue_redraw()
 
 
 func set_active_color(c: Color) -> void:

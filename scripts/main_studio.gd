@@ -21,7 +21,7 @@ var _redo_btn: Button = null
 var _reset_zoom_btn: Button = null
 
 var _selected_color_idx: int = 0
-var _last_drawing_tool: int = ColoringCanvas.Tool.CRAYON
+var _last_drawing_tool: int = ColoringCanvas.Tool.PAINTBRUSH
 var _is_blank_page: bool = false
 
 
@@ -229,8 +229,7 @@ func _attach_overlays() -> void:
 		_canvas.set_stay_in_lines(enabled)
 	)
 	_parental_gate.zoom_pan_changed.connect(func(enabled: bool):
-		_canvas.set_zoom_pan_enabled(enabled)
-		_rebuild_color_tray(enabled)
+		_apply_advanced_mode(enabled)
 	)
 	_parental_gate.save_gallery_requested.connect(_on_save_gallery_requested)
 	_parental_gate.exit_app_requested.connect(func():
@@ -246,8 +245,7 @@ func _attach_overlays() -> void:
 func _apply_initial_state() -> void:
 	_tool_dock.set_size_selector_mode(AppSettings.size_selector_mode)
 	_canvas.set_stay_in_lines(AppSettings.stay_in_lines)
-	_canvas.set_zoom_pan_enabled(AppSettings.zoom_pan_enabled)
-	_rebuild_color_tray(AppSettings.zoom_pan_enabled)
+	_apply_advanced_mode(AppSettings.zoom_pan_enabled)
 
 	# Restore active coloring page + autosaved strokes
 	var saved_page_id: String = AppSettings.active_page_id
@@ -258,6 +256,18 @@ func _apply_initial_state() -> void:
 	_update_canvas_aspect_ratio()
 	call_deferred("_update_canvas_aspect_ratio")
 	_on_history_changed(_canvas.can_undo(), _canvas.can_redo())
+
+
+func _apply_advanced_mode(enabled: bool) -> void:
+	_canvas.set_zoom_pan_enabled(enabled)
+	_tool_dock.set_advanced_mode(enabled)
+	if not enabled:
+		var cur_tool: int = _canvas.active_tool
+		if cur_tool == ColoringCanvas.Tool.CRAYON or cur_tool == ColoringCanvas.Tool.MARKER or cur_tool == ColoringCanvas.Tool.PENCIL:
+			_last_drawing_tool = ColoringCanvas.Tool.PAINTBRUSH
+			_canvas.set_tool(ColoringCanvas.Tool.PAINTBRUSH)
+			_tool_dock.set_selected_tool(ColoringCanvas.Tool.PAINTBRUSH)
+	_rebuild_color_tray(enabled)
 
 
 func _on_view_transform_changed(z: float) -> void:

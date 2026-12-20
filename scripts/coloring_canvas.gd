@@ -19,6 +19,7 @@ enum Tool {
 	CRAYON,
 	MARKER,
 	PAINTBRUSH,
+	PENCIL,
 	BUCKET,
 	ERASER,
 }
@@ -34,8 +35,11 @@ const AUTOSAVE_PATH: String = "user://autosave.png"
 const MIN_ZOOM: float = 1.0
 const MAX_ZOOM: float = 4.0
 const PINCH_CANCEL_STROKE_MSEC: int = 220
+const MARKER_PASS1_ALPHA: float = 0.82
+const MARKER_PASS2_ALPHA: float = 0.98
+const MARKER_PASS2_DARKEN: float = 0.82
 
-var active_tool: int = Tool.CRAYON
+var active_tool: int = Tool.PAINTBRUSH
 var active_color: Color = ThemePalette.DRAWING_COLORS[0]["color"]
 var brush_radius: float = 24.0
 var stay_in_lines: bool = false
@@ -48,12 +52,19 @@ var has_outline: bool = false
 var _viewport_content: Control = null
 var _paper_bg: ColorRect = null
 var _paint_rect: TextureRect = null
+var _marker_preview_rect: TextureRect = null
 var _outline_rect: TextureRect = null
 
 var _paint_image: Image = null
 var _paint_tex: ImageTexture = null
+var _marker_stroke_image: Image = null
+var _marker_stroke_tex: ImageTexture = null
+var _marker_stroke_active: bool = false
+var _marker_dirty_texture: bool = false
+var _marker_dirty_min: Vector2i = Vector2i(CANVAS_W, CANVAS_H)
+var _marker_dirty_max: Vector2i = Vector2i(-1, -1)
 var _outline_image_full: Image = null       # Crisp 1280x800 for display & export
-var _outline_image_small: Image = null      # 800x500 aligned with paint layer
+var _outline_image_small: Image = null      # 640x400 aligned with paint layer
 var _outline_mask: PackedByteArray = PackedByteArray()  # 1 = outline barrier, 0 = fillable
 var _outline_mask_ready: bool = false
 var _region_map: PackedInt32Array = PackedInt32Array()  # Lazy per-page region IDs (-1 = outline)
@@ -65,9 +76,11 @@ var _cached_stamps: Array[Image] = []
 var _erase_zero_stamp: Image = null
 var _erase_mask_stamp: Image = null
 var _stamp_cycle: int = 0
+var _crayon_paper_mask: Image = null
+var _pencil_paper_mask: Image = null
 
 # Cached per-region alpha mask Images for C++ Stay-in-the-Lines masking
-var _region_mask_images: Dictionary = {}  # region_id -> Image (800x500 FORMAT_RGBA8)
+var _region_mask_images: Dictionary = {}  # region_id -> Image (640x400 FORMAT_RGBA8)
 var _scratch_mask: Image = null
 
 var _undo_stack: Array[PackedByteArray] = []
@@ -100,6 +113,9 @@ func _process(delta: float) -> void:
 	if _dirty_texture:
 		_paint_tex.update(_paint_image)
 		_dirty_texture = false
+	if _marker_dirty_texture:
+		_marker_stroke_tex.update(_marker_stroke_image)
+		_marker_dirty_texture = false
 	if _autosave_pending:
 		_autosave_timer -= delta
 		if _autosave_timer <= 0.0:
@@ -131,6 +147,21 @@ func _init_layers() -> void:
 	_paint_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_viewport_content.add_child(_paint_rect)
 
+	# Live marker stroke overlay (uniform flat ink during drag, baked with 2-stroke darkening cap on release)
+	_marker_stroke_image = Image.create(CANVAS_W, CANVAS_H, false, Image.FORMAT_RGBA8)
+	_marker_stroke_image.fill(Color(0, 0, 0, 0))
+	_marker_stroke_tex = ImageTexture.create_from_image(_marker_stroke_image)
+
+	_marker_preview_rect = TextureRect.new()
+	_marker_preview_rect.texture = _marker_stroke_tex
+	_marker_preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_marker_preview_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_marker_preview_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_marker_preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marker_preview_rect.modulate = Color(1.0, 1.0, 1.0, MARKER_PASS1_ALPHA)
+	_marker_preview_rect.visible = false
+	_viewport_content.add_child(_marker_preview_rect)
+
 	_outline_rect = TextureRect.new()
 	_outline_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_outline_rect.stretch_mode = TextureRect.STRETCH_SCALE
@@ -151,6 +182,8 @@ func _on_canvas_resized() -> void:
 
 
 func set_tool(tool_id: int) -> void:
+	if _marker_stroke_active:
+		commit_marker_stroke()
 	active_tool = tool_id
 
 
@@ -472,6 +505,8 @@ func _cancel_active_strokes_for_pinch() -> void:
 		return
 	var elapsed: int = Time.get_ticks_msec() - _stroke_start_msec
 	_active_strokes.clear()
+	if _marker_stroke_active:
+		_clear_marker_stroke_layer()
 	if _stroke_snapshot_taken:
 		_stroke_snapshot_taken = false
 		# If 2nd finger landed right after 1st finger, undo the brief accidental dot
@@ -521,6 +556,8 @@ func _begin_pointer(pointer_id: int, local_pos: Vector2) -> void:
 	if _active_strokes.is_empty():
 		_push_undo_snapshot()
 		_stroke_snapshot_taken = true
+		if active_tool == Tool.MARKER:
+			_begin_marker_stroke_layer()
 
 	var region_id: int = -2  # -2 means unrestricted
 	if stay_in_lines and has_outline and active_tool != Tool.ERASER:
@@ -533,7 +570,10 @@ func _begin_pointer(pointer_id: int, local_pos: Vector2) -> void:
 		"region_id": region_id,
 	}
 	stamp_brush(cpos, region_id)
-	_dirty_texture = true
+	if _marker_stroke_active:
+		_marker_dirty_texture = true
+	else:
+		_dirty_texture = true
 
 
 func _drag_pointer(pointer_id: int, local_pos: Vector2) -> void:
@@ -546,15 +586,21 @@ func _drag_pointer(pointer_id: int, local_pos: Vector2) -> void:
 
 	draw_stroke_segment(prev_pos, cur_pos, region_id)
 	st["last_pos"] = cur_pos
-	_dirty_texture = true
+	if _marker_stroke_active:
+		_marker_dirty_texture = true
+	else:
+		_dirty_texture = true
 
 
 func _end_pointer(pointer_id: int) -> void:
 	_active_strokes.erase(pointer_id)
-	if _active_strokes.is_empty() and _stroke_snapshot_taken:
-		_stroke_snapshot_taken = false
-		stroke_committed.emit()
-		_schedule_autosave()
+	if _active_strokes.is_empty():
+		if _marker_stroke_active:
+			commit_marker_stroke()
+		if _stroke_snapshot_taken:
+			_stroke_snapshot_taken = false
+			stroke_committed.emit()
+			_schedule_autosave()
 
 
 func _find_nearest_region(px: int, py: int) -> int:
@@ -579,15 +625,91 @@ func _find_nearest_region(px: int, py: int) -> int:
 
 
 # ---------------------------------------------------------------------------
-# NATIVE C++ CACHED-STAMP BRUSH ENGINE (CRAYON, MARKER, PAINTBRUSH, ERASER)
+# NATIVE C++ CACHED-STAMP BRUSH ENGINE
+# (PAINTBRUSH, CRAYON, MARKER, COLORED PENCIL, ERASER)
 # ---------------------------------------------------------------------------
 
 func _effective_radius() -> float:
-	# Scale logical radius to 800x500 paint buffer (matches 1280x800 visual size)
+	# Scale logical radius to 640x400 paint buffer (matches 1280x800 visual size)
 	var r: float = brush_radius * (float(CANVAS_W) / float(EXPORT_W))
-	if active_tool == Tool.ERASER:
-		r *= 1.25
-	return maxf(4.0, r)
+	match active_tool:
+		Tool.ERASER:
+			r *= 1.25
+		Tool.PENCIL:
+			r *= 0.55
+		Tool.CRAYON:
+			r *= 1.05
+		Tool.PAINTBRUSH:
+			r *= 1.08
+	return maxf(3.0 if active_tool == Tool.PENCIL else 4.0, r)
+
+
+func _ensure_paper_masks() -> void:
+	if _crayon_paper_mask != null and _pencil_paper_mask != null:
+		return
+	# Bake tileable 64x64 coarse (crayon) & fine (colored pencil) cold-press paper tooth
+	# tiled across CANVAS_W x CANVAS_H once so paper grain stays world-locked on the page.
+	const TILE: int = 64
+	var coarse_tile := PackedByteArray()
+	coarse_tile.resize(TILE * TILE)
+	var fine_tile := PackedByteArray()
+	fine_tile.resize(TILE * TILE)
+
+	# Low-res 16x16 value noise lattice for coarse crayon paper valleys
+	var grid := PackedFloat32Array()
+	grid.resize(16 * 16)
+	for gy in range(16):
+		for gx in range(16):
+			var h: int = (((gx * 374761393) ^ (gy * 668265263)) * 1274126177) & 255
+			grid[gy * 16 + gx] = float(h) / 255.0
+
+	for y in range(TILE):
+		var fy: float = float(y) * 0.25  # 4px cell size
+		var y0: int = int(floorf(fy)) & 15
+		var y1: int = (y0 + 1) & 15
+		var ty: float = fy - floorf(fy)
+		for x in range(TILE):
+			var fx: float = float(x) * 0.25
+			var x0: int = int(floorf(fx)) & 15
+			var x1: int = (x0 + 1) & 15
+			var tx: float = fx - floorf(fx)
+			var n00: float = grid[y0 * 16 + x0]
+			var n10: float = grid[y0 * 16 + x1]
+			var n01: float = grid[y1 * 16 + x0]
+			var n11: float = grid[y1 * 16 + x1]
+			var nx0: float = lerpf(n00, n10, tx)
+			var nx1: float = lerpf(n01, n11, tx)
+			var coarse_n: float = lerpf(nx0, nx1, ty)
+
+			var fh: int = (((x * 1597334677) ^ (y * 3812015801)) >> 8) & 255
+			var fine_n: float = float(fh) / 255.0
+
+			# Crayon catches raised paper peaks; valleys stay open cream until rubbed repeatedly
+			var c_val: float = clampf((coarse_n * 0.72 + fine_n * 0.28 - 0.28) * 1.95, 0.0, 1.0)
+			coarse_tile[y * TILE + x] = int(c_val * 255.0)
+
+			# Colored pencil has finer, tighter dry grain with lighter uniform tooth
+			var p_val: float = clampf(0.28 + (fine_n * 0.65 + coarse_n * 0.35) * 0.72, 0.0, 1.0)
+			fine_tile[y * TILE + x] = int(p_val * 255.0)
+
+	var c_bytes := PackedByteArray()
+	c_bytes.resize(CANVAS_W * CANVAS_H * 4)
+	c_bytes.fill(0)
+	var p_bytes := PackedByteArray()
+	p_bytes.resize(CANVAS_W * CANVAS_H * 4)
+	p_bytes.fill(0)
+
+	for y in range(CANVAS_H):
+		var ty_row: int = (y & 63) * TILE
+		var row_off: int = y * CANVAS_W * 4
+		for x in range(CANVAS_W):
+			var tidx: int = ty_row + (x & 63)
+			var off: int = row_off + x * 4 + 3
+			c_bytes[off] = coarse_tile[tidx]
+			p_bytes[off] = fine_tile[tidx]
+
+	_crayon_paper_mask = Image.create_from_data(CANVAS_W, CANVAS_H, false, Image.FORMAT_RGBA8, c_bytes)
+	_pencil_paper_mask = Image.create_from_data(CANVAS_W, CANVAS_H, false, Image.FORMAT_RGBA8, p_bytes)
 
 
 func _ensure_brush_stamps() -> void:
@@ -622,11 +744,20 @@ func _ensure_brush_stamps() -> void:
 		_cached_stamps.append(_erase_mask_stamp)
 		return
 
-	var variants: int = 4 if active_tool == Tool.CRAYON else 1
+	# Paintbrush bakes 8 angle-quantized directional bristle stamps; Crayon bakes 4 worn wax tips
+	var variants: int = 1
+	if active_tool == Tool.PAINTBRUSH:
+		variants = 8
+	elif active_tool == Tool.CRAYON:
+		variants = 4
+
 	for v in range(variants):
 		var bytes := PackedByteArray()
 		bytes.resize(diam * diam * 4)
 		bytes.fill(0)
+		var angle: float = float(v) * (PI / 8.0)  # 0..7 covers 0..157.5 deg (symmetric)
+		var cos_a: float = cos(angle)
+		var sin_a: float = sin(angle)
 		var seed_off: int = v * 97
 		for y in range(diam):
 			var dy: float = float(y - r_px)
@@ -639,18 +770,30 @@ func _ensure_brush_stamps() -> void:
 				var norm_d: float = sqrt(d_sq) / maxf(1.0, r_f)
 				var alpha: float = 0.0
 				match active_tool:
-					Tool.CRAYON:
-						var h: int = (((x + seed_off) * 374761393) ^ ((y + seed_off * 3) * 668265263)) & 255
-						var grain: float = float(h) / 255.0
-						var edge_falloff: float = 1.0 - smoothstep(0.60, 1.0, norm_d)
-						if grain > 0.24 + (1.0 - edge_falloff) * 0.62:
-							alpha = clampf(0.55 * edge_falloff * (0.65 + grain * 0.55), 0.0, 0.92)
-					Tool.MARKER:
-						alpha = (1.0 - smoothstep(0.82, 1.0, norm_d)) * 0.94
 					Tool.PAINTBRUSH:
-						var soft: float = pow(1.0 - norm_d, 1.35)
-						var bristle: float = 0.80 + 0.20 * sin(float(x + y) * 0.6)
-						alpha = clampf(soft * bristle * 0.65, 0.0, 0.86)
+						# Directional tempera bristles: parallel bristle ridges perpendicular to stroke
+						var along: float = (dx * cos_a + dy * sin_a) / maxf(1.0, r_f)
+						var across: float = (-dx * sin_a + dy * cos_a) / maxf(1.0, r_f)
+						var ellip_d: float = sqrt(along * along * 1.15 + across * across)
+						if ellip_d <= 1.0:
+							var soft_edge: float = 1.0 - smoothstep(0.55, 1.0, ellip_d)
+							var bristle_wave: float = 0.62 + 0.24 * sin(across * 17.0) + 0.14 * cos(across * 29.0 + 1.3)
+							alpha = clampf(soft_edge * bristle_wave * 0.68, 0.0, 0.88)
+					Tool.CRAYON:
+						# Worn waxy crayon tip with irregular edge; world paper-tooth mask adds cold-press grain
+						var ang_wobble: float = sin(atan2(dy, dx) * 5.0 + float(seed_off)) * 0.09
+						var edge_d: float = norm_d + ang_wobble
+						var edge_falloff: float = 1.0 - smoothstep(0.58, 1.0, edge_d)
+						var h: int = (((x + seed_off) * 374761393) ^ ((y + seed_off * 3) * 668265263)) & 255
+						var micro: float = 0.72 + (float(h) / 255.0) * 0.28
+						alpha = clampf(edge_falloff * micro * 0.78, 0.0, 0.88)
+					Tool.PENCIL:
+						# Sharp dry colored pencil tip: light buildable opacity, fine world tooth applied at stamp time
+						var tip_falloff: float = 1.0 - smoothstep(0.45, 1.0, norm_d)
+						alpha = clampf(tip_falloff * 0.42, 0.0, 0.46)
+					Tool.MARKER:
+						# Crisp uniform felt-tip circle (drawn opaquely onto live marker stroke buffer)
+						alpha = 1.0 - smoothstep(0.84, 1.0, norm_d)
 				if alpha > 0.005:
 					var boff: int = (y * diam + x) * 4
 					bytes[boff] = col_r
@@ -660,24 +803,142 @@ func _ensure_brush_stamps() -> void:
 		_cached_stamps.append(Image.create_from_data(diam, diam, false, Image.FORMAT_RGBA8, bytes))
 
 
+func _begin_marker_stroke_layer() -> void:
+	_marker_stroke_active = true
+	_marker_dirty_min = Vector2i(CANVAS_W, CANVAS_H)
+	_marker_dirty_max = Vector2i(-1, -1)
+	if _marker_preview_rect != null:
+		_marker_preview_rect.modulate = Color(1.0, 1.0, 1.0, MARKER_PASS1_ALPHA)
+		_marker_preview_rect.visible = true
+
+
+func _clear_marker_stroke_layer() -> void:
+	_marker_stroke_active = false
+	if _marker_dirty_max.x >= _marker_dirty_min.x and _marker_dirty_max.y >= _marker_dirty_min.y:
+		var w: int = _marker_dirty_max.x - _marker_dirty_min.x + 1
+		var h: int = _marker_dirty_max.y - _marker_dirty_min.y + 1
+		_marker_stroke_image.fill_rect(Rect2i(_marker_dirty_min.x, _marker_dirty_min.y, w, h), Color(0, 0, 0, 0))
+	_marker_dirty_min = Vector2i(CANVAS_W, CANVAS_H)
+	_marker_dirty_max = Vector2i(-1, -1)
+	if _marker_preview_rect != null:
+		_marker_preview_rect.visible = false
+	_marker_dirty_texture = true
+
+
+func commit_marker_stroke() -> void:
+	if not _marker_stroke_active:
+		return
+	var x0: int = clampi(_marker_dirty_min.x, 0, CANVAS_W - 1)
+	var y0: int = clampi(_marker_dirty_min.y, 0, CANVAS_H - 1)
+	var x1: int = clampi(_marker_dirty_max.x, -1, CANVAS_W - 1)
+	var y1: int = clampi(_marker_dirty_max.y, -1, CANVAS_H - 1)
+
+	if x1 >= x0 and y1 >= y0:
+		var dst_data: PackedByteArray = _paint_image.get_data()
+		var src_data: PackedByteArray = _marker_stroke_image.get_data()
+		var p1_a: float = MARKER_PASS1_ALPHA
+		var p2_a: float = MARKER_PASS2_ALPHA
+		var darken: float = MARKER_PASS2_DARKEN
+
+		for y in range(y0, y1 + 1):
+			var row_base: int = y * CANVAS_W * 4
+			for x in range(x0, x1 + 1):
+				var off: int = row_base + x * 4
+				var sa_byte: int = src_data[off + 3]
+				if sa_byte < 4:
+					continue
+				var cov: float = float(sa_byte) / 255.0
+				var sr: float = float(src_data[off]) / 255.0
+				var sg: float = float(src_data[off + 1]) / 255.0
+				var sb: float = float(src_data[off + 2]) / 255.0
+
+				var da_byte: int = dst_data[off + 3]
+				if da_byte < 20:
+					# Pass 1 on blank paper: crisp, bright translucent marker ink
+					dst_data[off] = src_data[off]
+					dst_data[off + 1] = src_data[off + 1]
+					dst_data[off + 2] = src_data[off + 2]
+					dst_data[off + 3] = int(roundf(clampf(p1_a * cov, 0.0, 1.0) * 255.0))
+				else:
+					var dr: float = float(dst_data[off]) / 255.0
+					var dg: float = float(dst_data[off + 1]) / 255.0
+					var db: float = float(dst_data[off + 2]) / 255.0
+					var da: float = float(da_byte) / 255.0
+
+					# Target 2-pass darkened color for same-hue overlap (hard-capped at 2 strokes)
+					var same_hue: bool = (absf(dr - sr * darken) + absf(dg - sg * darken) + absf(db - sb * darken) < 0.30) or (absf(dr - sr) + absf(dg - sg) + absf(db - sb) < 0.25)
+					if da_byte >= 235 and same_hue:
+						# Already at 2-stroke darkening limit: do not darken further
+						continue
+
+					var out_r: float
+					var out_g: float
+					var out_b: float
+					if same_hue:
+						# Pass 2 same-color overlap: deepen richness once (capped at MARKER_PASS2_DARKEN)
+						var target_r: float = sr * darken
+						var target_g: float = sg * darken
+						var target_b: float = sb * darken
+						out_r = lerpf(dr, target_r, cov)
+						out_g = lerpf(dg, target_g, cov)
+						out_b = lerpf(db, target_b, cov)
+					else:
+						# Different-color translucent marker layering (blends hues cleanly without turning muddy)
+						var blend_w: float = 0.52 * cov
+						var mix_r: float = lerpf(dr, sr, blend_w) * 0.92
+						var mix_g: float = lerpf(dg, sg, blend_w) * 0.92
+						var mix_b: float = lerpf(db, sb, blend_w) * 0.92
+						out_r = clampf(mix_r, 0.0, 1.0)
+						out_g = clampf(mix_g, 0.0, 1.0)
+						out_b = clampf(mix_b, 0.0, 1.0)
+
+					var out_a: float = clampf(maxf(da, lerpf(da, p2_a, cov)), 0.0, 1.0)
+					dst_data[off] = int(roundf(clampf(out_r, 0.0, 1.0) * 255.0))
+					dst_data[off + 1] = int(roundf(clampf(out_g, 0.0, 1.0) * 255.0))
+					dst_data[off + 2] = int(roundf(clampf(out_b, 0.0, 1.0) * 255.0))
+					dst_data[off + 3] = int(roundf(out_a * 255.0))
+
+		_paint_image.set_data(CANVAS_W, CANVAS_H, false, Image.FORMAT_RGBA8, dst_data)
+		_dirty_texture = true
+
+	_clear_marker_stroke_layer()
+
+
 func draw_stroke_segment(from_pos: Vector2, to_pos: Vector2, region_id: int = -2) -> void:
 	_ensure_brush_stamps()
+	var auto_commit_marker: bool = (active_tool == Tool.MARKER and not _marker_stroke_active)
+	if auto_commit_marker:
+		_begin_marker_stroke_layer()
+
 	var eff_r: float = _effective_radius()
 	var dist: float = from_pos.distance_to(to_pos)
-	var step: float = maxf(3.0, eff_r * 0.34)
+	var step_ratio: float = 0.22 if active_tool == Tool.PAINTBRUSH else (0.28 if active_tool == Tool.PENCIL else 0.32)
+	var step: float = maxf(2.0 if active_tool == Tool.PENCIL else 3.0, eff_r * step_ratio)
 	var steps: int = maxi(1, int(ceilf(dist / step)))
+	var stroke_angle: float = atan2(to_pos.y - from_pos.y, to_pos.x - from_pos.x) if dist > 0.5 else 0.0
+
 	for i in range(1, steps + 1):
 		var t: float = float(i) / float(steps)
-		stamp_brush(from_pos.lerp(to_pos, t), region_id)
+		stamp_brush(from_pos.lerp(to_pos, t), region_id, stroke_angle)
+
+	if auto_commit_marker:
+		commit_marker_stroke()
 
 
-func stamp_brush(center: Vector2, region_id: int = -2) -> void:
+func stamp_brush(center: Vector2, region_id: int = -2, stroke_angle: float = 0.0) -> void:
 	_ensure_brush_stamps()
 	if _cached_stamps.is_empty():
 		return
 
-	var stamp: Image = _cached_stamps[_stamp_cycle % _cached_stamps.size()]
-	_stamp_cycle += 1
+	var stamp: Image
+	if active_tool == Tool.PAINTBRUSH:
+		var norm_a: float = fposmod(stroke_angle, PI)
+		var bin: int = int(roundf(norm_a / (PI / 8.0))) % _cached_stamps.size()
+		stamp = _cached_stamps[bin]
+	else:
+		stamp = _cached_stamps[_stamp_cycle % _cached_stamps.size()]
+		_stamp_cycle += 1
+
 	var diam: int = stamp.get_width()
 	var half: int = diam / 2
 	var dst := Vector2i(int(center.x) - half, int(center.y) - half)
@@ -688,17 +949,32 @@ func stamp_brush(center: Vector2, region_id: int = -2) -> void:
 		return
 
 	var restrict_region: bool = (region_id >= 0 and stay_in_lines and has_outline)
-	if not restrict_region:
-		# 100% native C++ alpha-blended stamp — zero GDScript pixel loops!
-		_paint_image.blend_rect(stamp, src_rect, dst)
-	else:
-		# 100% native C++ Stay-in-the-Lines masked stamp!
-		var reg_mask: Image = _get_region_mask_image(region_id)
+
+	# Marker stamps opaquely onto live _marker_stroke_image for zero-beading uniform strokes
+	if active_tool == Tool.MARKER and _marker_stroke_active:
+		var mx0: int = clampi(dst.x, 0, CANVAS_W - 1)
+		var my0: int = clampi(dst.y, 0, CANVAS_H - 1)
+		var mx1: int = clampi(dst.x + diam - 1, 0, CANVAS_W - 1)
+		var my1: int = clampi(dst.y + diam - 1, 0, CANVAS_H - 1)
+		_marker_dirty_min.x = mini(_marker_dirty_min.x, mx0)
+		_marker_dirty_min.y = mini(_marker_dirty_min.y, my0)
+		_marker_dirty_max.x = maxi(_marker_dirty_max.x, mx1)
+		_marker_dirty_max.y = maxi(_marker_dirty_max.y, my1)
+		if not restrict_region:
+			_marker_stroke_image.blend_rect(stamp, src_rect, dst)
+		else:
+			_prepare_scratch_mask_from_region(region_id, dst, diam)
+			_marker_stroke_image.blend_rect_mask(stamp, _scratch_mask, src_rect, dst)
+		return
+
+	# Crayon & Colored Pencil use world-locked paper tooth masks for realistic dry-media texture
+	if active_tool == Tool.CRAYON or active_tool == Tool.PENCIL:
+		_ensure_paper_masks()
+		var paper_mask: Image = _crayon_paper_mask if active_tool == Tool.CRAYON else _pencil_paper_mask
 		if _scratch_mask == null or _scratch_mask.get_width() != diam:
 			_scratch_mask = Image.create(diam, diam, false, Image.FORMAT_RGBA8)
 		else:
 			_scratch_mask.fill(Color(0, 0, 0, 0))
-		# Copy the matching slice of the region mask into _scratch_mask
 		var clip_x0: int = maxi(0, dst.x)
 		var clip_y0: int = maxi(0, dst.y)
 		var clip_x1: int = mini(CANVAS_W, dst.x + diam)
@@ -706,8 +982,47 @@ func stamp_brush(center: Vector2, region_id: int = -2) -> void:
 		if clip_x1 > clip_x0 and clip_y1 > clip_y0:
 			var slice_rect := Rect2i(clip_x0, clip_y0, clip_x1 - clip_x0, clip_y1 - clip_y0)
 			var scratch_dst := Vector2i(clip_x0 - dst.x, clip_y0 - dst.y)
-			_scratch_mask.blit_rect(reg_mask, slice_rect, scratch_dst)
+			_scratch_mask.blit_rect(paper_mask, slice_rect, scratch_dst)
+			if restrict_region:
+				# Intersect paper tooth with Stay-in-the-Lines region mask
+				var reg_mask: Image = _get_region_mask_image(region_id)
+				var sm_data: PackedByteArray = _scratch_mask.get_data()
+				var rm_slice: Image = reg_mask.get_region(slice_rect)
+				var rm_data: PackedByteArray = rm_slice.get_data()
+				var sw: int = slice_rect.size.x
+				var sh: int = slice_rect.size.y
+				for sy in range(sh):
+					var sm_row: int = (scratch_dst.y + sy) * diam * 4
+					var rm_row: int = sy * sw * 4
+					for sx in range(sw):
+						if rm_data[rm_row + sx * 4 + 3] == 0:
+							sm_data[sm_row + (scratch_dst.x + sx) * 4 + 3] = 0
+				_scratch_mask.set_data(diam, diam, false, Image.FORMAT_RGBA8, sm_data)
 			_paint_image.blend_rect_mask(stamp, _scratch_mask, src_rect, dst)
+		return
+
+	# Paintbrush (and fallback): 100% native C++ alpha-blended directional bristle stamp
+	if not restrict_region:
+		_paint_image.blend_rect(stamp, src_rect, dst)
+	else:
+		_prepare_scratch_mask_from_region(region_id, dst, diam)
+		_paint_image.blend_rect_mask(stamp, _scratch_mask, src_rect, dst)
+
+
+func _prepare_scratch_mask_from_region(region_id: int, dst: Vector2i, diam: int) -> void:
+	var reg_mask: Image = _get_region_mask_image(region_id)
+	if _scratch_mask == null or _scratch_mask.get_width() != diam:
+		_scratch_mask = Image.create(diam, diam, false, Image.FORMAT_RGBA8)
+	else:
+		_scratch_mask.fill(Color(0, 0, 0, 0))
+	var clip_x0: int = maxi(0, dst.x)
+	var clip_y0: int = maxi(0, dst.y)
+	var clip_x1: int = mini(CANVAS_W, dst.x + diam)
+	var clip_y1: int = mini(CANVAS_H, dst.y + diam)
+	if clip_x1 > clip_x0 and clip_y1 > clip_y0:
+		var slice_rect := Rect2i(clip_x0, clip_y0, clip_x1 - clip_x0, clip_y1 - clip_y0)
+		var scratch_dst := Vector2i(clip_x0 - dst.x, clip_y0 - dst.y)
+		_scratch_mask.blit_rect(reg_mask, slice_rect, scratch_dst)
 
 
 # ---------------------------------------------------------------------------

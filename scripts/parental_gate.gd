@@ -321,7 +321,7 @@ func _build_parent_modal() -> void:
 
 	# 4. Advanced Mode: 2-Finger Pinch Zoom & Pan
 	_zoom_pan_check = CheckButton.new()
-	_zoom_pan_check.text = "Advanced Mode (Pinch Zoom, Pan & 24 Colors)"
+	_zoom_pan_check.text = "Advanced Mode (Zoom/Pan, 24 Colors & All Tools)"
 	_zoom_pan_check.custom_minimum_size = Vector2(0, 88)
 	_zoom_pan_check.add_theme_font_size_override("font_size", 32)
 	_zoom_pan_check.add_theme_color_override("font_color", ThemePalette.INK_DARK)

@@ -148,8 +148,43 @@ func _run_all_tests() -> void:
 	_assert(absf(canvas.zoom_scale - 1.0) < 0.001 and canvas.pan_offset == Vector2.ZERO, "Reset view restores 1.0x zoom and zero pan")
 	_assert(ThemePalette.ADVANCED_DRAWING_COLORS.size() == ThemePalette.DRAWING_COLORS.size() * 2, "Advanced Mode doubles palette to 24 colors")
 
+	# 12. Test Realistic Coloring Instruments (Marker 2-stroke cap, Colored Pencil shading, Crayon, Paintbrush)
+	canvas.clear_canvas()
+	canvas.set_stay_in_lines(false)
+	canvas.set_brush_radius(28.0)
+	canvas.set_color(Color("#E05A47"))
+
+	# Marker: Pass 1 translucent, Pass 2 visibly darkens, Pass 3 capped at Pass 2
+	canvas.set_tool(ColoringCanvas.Tool.MARKER)
+	canvas.draw_stroke_segment(Vector2(200, 200), Vector2(240, 200), -2)
+	var m1 := canvas.get_paint_pixel(220, 200)
+	canvas.draw_stroke_segment(Vector2(200, 200), Vector2(240, 200), -2)
+	var m2 := canvas.get_paint_pixel(220, 200)
+	canvas.draw_stroke_segment(Vector2(200, 200), Vector2(240, 200), -2)
+	var m3 := canvas.get_paint_pixel(220, 200)
+	_assert(m1.a > 0.78 and m2.r < m1.r - 0.05, "Marker darkens visibly on 2nd overlapping stroke")
+	_assert(absf(m3.r - m2.r) < 0.02 and absf(m3.g - m2.g) < 0.02, "Marker darkening caps at 2 strokes")
+
+	# Colored Pencil: fine buildable shading across passes
+	canvas.clear_canvas()
+	canvas.set_tool(ColoringCanvas.Tool.PENCIL)
+	canvas.set_color(Color("#3B8EA5"))
+	canvas.stamp_brush(Vector2(300, 200), -2)
+	var p1 := canvas.get_paint_pixel(300, 200)
+	canvas.stamp_brush(Vector2(300, 200), -2)
+	canvas.stamp_brush(Vector2(300, 200), -2)
+	var p2 := canvas.get_paint_pixel(300, 200)
+	_assert(p1.a > 0.05 and p1.a < 0.55 and p2.a > p1.a + 0.10, "Colored Pencil layers light dry shading cleanly")
+
+	# Crayon & Paintbrush paint cleanly without errors
+	canvas.set_tool(ColoringCanvas.Tool.CRAYON)
+	canvas.draw_stroke_segment(Vector2(120, 120), Vector2(180, 120), -2)
+	canvas.set_tool(ColoringCanvas.Tool.PAINTBRUSH)
+	canvas.draw_stroke_segment(Vector2(120, 260), Vector2(180, 260), -2)
+	_assert(canvas.get_paint_pixel(150, 260).a > 0.3, "Paintbrush directional bristle stroke paints cleanly")
+
 	if _failures.is_empty():
-		print("=== ALL %d VERIFICATION CHECKS PASSED ===" % 25)
+		print("=== ALL %d VERIFICATION CHECKS PASSED ===" % 29)
 		quit(0)
 	else:
 		push_error("=== %d CHECKS FAILED ===" % _failures.size())
