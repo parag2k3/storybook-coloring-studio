@@ -15,7 +15,8 @@ var _page_picker: PagePickerModal = null
 var _parental_gate: ParentalGate = null
 var _swatches: Array[InstrumentSwatch] = []
 var _tray_panel: PanelContainer = null
-var _swatch_grid: GridContainer = null
+var _tray_scroll: ScrollContainer = null
+var _swatch_row: HBoxContainer = null
 var _undo_btn: Button = null
 var _redo_btn: Button = null
 var _reset_zoom_btn: Button = null
@@ -24,12 +25,48 @@ var _selected_color_idx: int = 0
 var _last_drawing_tool: int = ColoringCanvas.Tool.PAINTBRUSH
 var _is_blank_page: bool = false
 
+var _tray_drag_touch_id: int = -1
+var _tray_drag_start_x: float = 0.0
+var _tray_drag_start_scroll: int = 0
+var _tray_drag_moved: bool = false
+var _suppress_swatch_until_msec: int = 0
+const TRAY_DRAG_THRESHOLD: float = 18.0
+
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build_layout()
 	_attach_overlays()
 	_apply_initial_state()
+
+
+func _input(event: InputEvent) -> void:
+	if _tray_scroll == null or not AppSettings.extra_colors_enabled:
+		return
+	if _page_picker != null and _page_picker.visible:
+		return
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			if _tray_drag_touch_id == -1 and _tray_scroll.get_global_rect().has_point(st.position):
+				_tray_drag_touch_id = st.index
+				_tray_drag_start_x = st.position.x
+				_tray_drag_start_scroll = _tray_scroll.scroll_horizontal
+				_tray_drag_moved = false
+		elif st.index == _tray_drag_touch_id:
+			if _tray_drag_moved:
+				_suppress_swatch_until_msec = Time.get_ticks_msec() + 180
+			_tray_drag_touch_id = -1
+			_tray_drag_moved = false
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if sd.index == _tray_drag_touch_id:
+			var dx: float = sd.position.x - _tray_drag_start_x
+			if absf(dx) >= TRAY_DRAG_THRESHOLD:
+				_tray_drag_moved = true
+			if _tray_drag_moved:
+				_tray_scroll.scroll_horizontal = maxi(0, _tray_drag_start_scroll - int(roundf(dx)))
+				get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
@@ -164,7 +201,7 @@ func _build_layout() -> void:
 	_canvas.view_transform_changed.connect(_on_view_transform_changed)
 	canvas_pad.add_child(_canvas)
 
-	# --- BOTTOM COLOR CHOOSER TRAY ---
+	# --- BOTTOM COLOR CHOOSER TRAY (ALWAYS 1 ROW; HORIZONTALLY SCROLLABLE FOR 24 COLORS) ---
 	_tray_panel = PanelContainer.new()
 	_tray_panel.custom_minimum_size = Vector2(0, 198)
 	_tray_panel.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.WARM_CREAM, ThemePalette.BIRCH_BORDER, 32, 6, 12))
@@ -177,25 +214,38 @@ func _build_layout() -> void:
 	tray_margin.add_theme_constant_override("margin_bottom", 6)
 	_tray_panel.add_child(tray_margin)
 
-	_swatch_grid = GridContainer.new()
-	_swatch_grid.columns = 12
-	_swatch_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_swatch_grid.add_theme_constant_override("h_separation", 8)
-	_swatch_grid.add_theme_constant_override("v_separation", 4)
-	tray_margin.add_child(_swatch_grid)
+	_tray_scroll = ScrollContainer.new()
+	_tray_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tray_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tray_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tray_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tray_scroll.follow_focus = false
+	_tray_scroll.scroll_deadzone = int(TRAY_DRAG_THRESHOLD)
+	tray_margin.add_child(_tray_scroll)
+
+	_swatch_row = HBoxContainer.new()
+	_swatch_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_swatch_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_swatch_row.add_theme_constant_override("separation", 8)
+	_swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_swatch_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	_tray_scroll.add_child(_swatch_row)
 
 	_rebuild_color_tray(false)
 
 
-func _rebuild_color_tray(advanced: bool) -> void:
-	if _swatch_grid == null or _tray_panel == null:
+func _rebuild_color_tray(extra_colors: bool) -> void:
+	if _swatch_row == null or _tray_scroll == null:
 		return
-	for child in _swatch_grid.get_children():
+	for child in _swatch_row.get_children():
 		child.queue_free()
 	_swatches.clear()
 
-	var palette: Array[Dictionary] = ThemePalette.ADVANCED_DRAWING_COLORS if advanced else ThemePalette.DRAWING_COLORS
-	_tray_panel.custom_minimum_size = Vector2(0, 268) if advanced else Vector2(0, 198)
+	var palette: Array[Dictionary] = ThemePalette.ADVANCED_DRAWING_COLORS if extra_colors else ThemePalette.DRAWING_COLORS
+	_tray_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if extra_colors else ScrollContainer.SCROLL_MODE_DISABLED
+	_tray_scroll.scroll_horizontal = 0
+	_swatch_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if extra_colors else Control.SIZE_EXPAND_FILL
+	_swatch_row.alignment = BoxContainer.ALIGNMENT_BEGIN if extra_colors else BoxContainer.ALIGNMENT_CENTER
 	if _selected_color_idx >= palette.size():
 		_selected_color_idx = _selected_color_idx % palette.size()
 
@@ -203,9 +253,9 @@ func _rebuild_color_tray(advanced: bool) -> void:
 	for i in range(palette.size()):
 		var col: Color = palette[i]["color"]
 		var sw := InstrumentSwatch.new()
-		sw.setup(i, col, active_display_tool, i == _selected_color_idx, advanced)
+		sw.setup(i, col, active_display_tool, i == _selected_color_idx, extra_colors)
 		sw.color_picked.connect(_on_color_picked)
-		_swatch_grid.add_child(sw)
+		_swatch_row.add_child(sw)
 		_swatches.append(sw)
 
 	var cur_col: Color = palette[_selected_color_idx]["color"]
@@ -213,7 +263,6 @@ func _rebuild_color_tray(advanced: bool) -> void:
 		_canvas.set_color(cur_col)
 	if _tool_dock != null:
 		_tool_dock.set_active_color(cur_col)
-	call_deferred("_update_canvas_aspect_ratio")
 
 
 func _attach_overlays() -> void:
@@ -229,7 +278,13 @@ func _attach_overlays() -> void:
 		_canvas.set_stay_in_lines(enabled)
 	)
 	_parental_gate.zoom_pan_changed.connect(func(enabled: bool):
-		_apply_advanced_mode(enabled)
+		_canvas.set_zoom_pan_enabled(enabled)
+	)
+	_parental_gate.extra_tools_changed.connect(func(enabled: bool):
+		_apply_extra_tools(enabled)
+	)
+	_parental_gate.extra_colors_changed.connect(func(enabled: bool):
+		_rebuild_color_tray(enabled)
 	)
 	_parental_gate.save_gallery_requested.connect(_on_save_gallery_requested)
 	_parental_gate.exit_app_requested.connect(func():
@@ -245,7 +300,9 @@ func _attach_overlays() -> void:
 func _apply_initial_state() -> void:
 	_tool_dock.set_size_selector_mode(AppSettings.size_selector_mode)
 	_canvas.set_stay_in_lines(AppSettings.stay_in_lines)
-	_apply_advanced_mode(AppSettings.zoom_pan_enabled)
+	_canvas.set_zoom_pan_enabled(AppSettings.zoom_pan_enabled)
+	_apply_extra_tools(AppSettings.extra_tools_enabled)
+	_rebuild_color_tray(AppSettings.extra_colors_enabled)
 
 	# Restore active coloring page + autosaved strokes
 	var saved_page_id: String = AppSettings.active_page_id
@@ -258,8 +315,7 @@ func _apply_initial_state() -> void:
 	_on_history_changed(_canvas.can_undo(), _canvas.can_redo())
 
 
-func _apply_advanced_mode(enabled: bool) -> void:
-	_canvas.set_zoom_pan_enabled(enabled)
+func _apply_extra_tools(enabled: bool) -> void:
 	_tool_dock.set_advanced_mode(enabled)
 	if not enabled:
 		var cur_tool: int = _canvas.active_tool
@@ -267,7 +323,8 @@ func _apply_advanced_mode(enabled: bool) -> void:
 			_last_drawing_tool = ColoringCanvas.Tool.PAINTBRUSH
 			_canvas.set_tool(ColoringCanvas.Tool.PAINTBRUSH)
 			_tool_dock.set_selected_tool(ColoringCanvas.Tool.PAINTBRUSH)
-	_rebuild_color_tray(enabled)
+			for sw in _swatches:
+				sw.set_display_tool(ColoringCanvas.Tool.PAINTBRUSH)
 
 
 func _on_view_transform_changed(z: float) -> void:
@@ -287,6 +344,8 @@ func _update_canvas_aspect_ratio() -> void:
 
 
 func _on_color_picked(color_index: int, col: Color) -> void:
+	if _tray_drag_moved or Time.get_ticks_msec() < _suppress_swatch_until_msec:
+		return
 	_selected_color_idx = color_index
 	AudioSynth.play_color_note(color_index)
 	_canvas.set_color(col)

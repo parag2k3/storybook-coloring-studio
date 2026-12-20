@@ -20,19 +20,23 @@ var _target_lift: float = 0.0
 
 func _ready() -> void:
 	_apply_min_size()
-	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	_update_target_lift()
 
 
 func _apply_min_size() -> void:
-	custom_minimum_size = Vector2(124, 120) if compact else Vector2(148, 178)
+	if compact:
+		custom_minimum_size = Vector2(128, 178)
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	else:
+		custom_minimum_size = Vector2(148, 178)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
-func setup(idx: int, col: Color, tool_id: int, selected: bool, is_compact: bool = false) -> void:
+func setup(idx: int, col: Color, tool_id: int, selected: bool, is_scrollable: bool = false) -> void:
 	color_index = idx
 	swatch_color = col
-	compact = is_compact
+	compact = is_scrollable
 	_apply_min_size()
 	if tool_id != ColoringCanvas.Tool.ERASER:
 		display_tool = tool_id
@@ -57,7 +61,7 @@ func set_selected(selected: bool) -> void:
 
 
 func _update_target_lift() -> void:
-	_target_lift = (-18.0 if compact else -26.0) if is_selected else 0.0
+	_target_lift = -26.0 if is_selected else 0.0
 	set_process(true)
 
 
@@ -73,7 +77,7 @@ func _process(delta: float) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	var tapped := false
-	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+	if event is InputEventScreenTouch and not (event as InputEventScreenTouch).pressed:
 		tapped = true
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -87,12 +91,10 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var s: float = clampf(size.y / 178.0, 0.58, 1.0) if compact else 1.0
-	var w: float = size.x / s
-	var h: float = size.y / s
+	var w: float = size.x
+	var h: float = size.y
 	var cx: float = w * 0.5
 	var base_y: float = h + 18.0 + _lift_offset
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
 
 	# Soft warm selection glow behind active instrument
 	if is_selected:

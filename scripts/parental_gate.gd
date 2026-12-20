@@ -15,6 +15,8 @@ signal size_mode_changed(mode: String)
 signal stay_in_lines_changed(enabled: bool)
 signal sound_toggled(enabled: bool)
 signal zoom_pan_changed(enabled: bool)
+signal extra_tools_changed(enabled: bool)
+signal extra_colors_changed(enabled: bool)
 signal save_gallery_requested
 signal exit_app_requested
 
@@ -34,9 +36,11 @@ var _lock_ring_node: Control = null
 var _modal_backdrop: ColorRect = null
 var _discrete_btn: Button = null
 var _slider_btn: Button = null
-var _stay_in_lines_check: CheckButton = null
-var _sound_check: CheckButton = null
-var _zoom_pan_check: CheckButton = null
+var _stay_in_lines_btn: Button = null
+var _sound_btn: Button = null
+var _zoom_pan_btn: Button = null
+var _extra_tools_btn: Button = null
+var _extra_colors_btn: Button = null
 var _export_status_label: Label = null
 
 
@@ -186,16 +190,76 @@ func show_export_status(msg: String) -> void:
 		_export_status_label.text = msg
 
 
+func _apply_toggle_pill_style(btn: Button, is_on: bool) -> void:
+	if btn == null:
+		return
+	btn.text = "ON" if is_on else "OFF"
+	if is_on:
+		ThemePalette.apply_wooden_button_style(btn, ThemePalette.ACCENT_SAGE, Color("#FFFFFF"), false)
+	else:
+		ThemePalette.apply_wooden_button_style(btn, ThemePalette.BIRCH_WOOD, ThemePalette.INK_DARK, false)
+
+
 func _sync_from_settings() -> void:
 	if _discrete_btn == null:
 		return
 	var mode: String = AppSettings.size_selector_mode
 	ThemePalette.apply_wooden_button_style(_discrete_btn, ThemePalette.PASTEL_MINT, ThemePalette.INK_DARK, mode == "discrete")
 	ThemePalette.apply_wooden_button_style(_slider_btn, ThemePalette.PASTEL_SKY, ThemePalette.INK_DARK, mode == "slider")
-	_stay_in_lines_check.button_pressed = AppSettings.stay_in_lines
-	_sound_check.button_pressed = AppSettings.sound_enabled
-	if _zoom_pan_check != null:
-		_zoom_pan_check.button_pressed = AppSettings.zoom_pan_enabled
+	_apply_toggle_pill_style(_stay_in_lines_btn, AppSettings.stay_in_lines)
+	_apply_toggle_pill_style(_sound_btn, AppSettings.sound_enabled)
+	_apply_toggle_pill_style(_zoom_pan_btn, AppSettings.zoom_pan_enabled)
+	_apply_toggle_pill_style(_extra_tools_btn, AppSettings.extra_tools_enabled)
+	_apply_toggle_pill_style(_extra_colors_btn, AppSettings.extra_colors_enabled)
+
+
+func _make_toggle_card(title_text: String, desc_text: String, on_toggled: Callable) -> Dictionary:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.PAPER_CREAM, ThemePalette.BIRCH_DARK, 22, 3, 2))
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 24)
+	pad.add_theme_constant_override("margin_right", 20)
+	pad.add_theme_constant_override("margin_top", 14)
+	pad.add_theme_constant_override("margin_bottom", 14)
+	pad.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.add_child(pad)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	pad.add_child(row)
+
+	var text_v := VBoxContainer.new()
+	text_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_v.add_theme_constant_override("separation", 4)
+	text_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text_v)
+
+	var lbl := Label.new()
+	lbl.text = title_text
+	lbl.add_theme_font_size_override("font_size", 32)
+	lbl.add_theme_color_override("font_color", Color("#231F20"))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_v.add_child(lbl)
+
+	var sub := Label.new()
+	sub.text = desc_text
+	sub.add_theme_font_size_override("font_size", 22)
+	sub.add_theme_color_override("font_color", ThemePalette.INK_MUTED)
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_v.add_child(sub)
+
+	var pill := Button.new()
+	pill.custom_minimum_size = Vector2(168, 76)
+	pill.add_theme_font_size_override("font_size", 30)
+	pill.mouse_filter = Control.MOUSE_FILTER_PASS
+	pill.pressed.connect(on_toggled)
+	row.add_child(pill)
+
+	return {"card": card, "button": pill}
 
 
 func _build_lock_overlay() -> void:
@@ -209,7 +273,7 @@ func _build_lock_overlay() -> void:
 
 func _build_parent_modal() -> void:
 	_modal_backdrop = ColorRect.new()
-	_modal_backdrop.color = Color(0.18, 0.13, 0.09, 0.65)
+	_modal_backdrop.color = Color(0.14, 0.10, 0.07, 0.72)
 	_modal_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_modal_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_modal_backdrop.visible = false
@@ -220,51 +284,74 @@ func _build_parent_modal() -> void:
 	_modal_backdrop.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1180, 1020)
+	panel.custom_minimum_size = Vector2(1340, 1280)
 	panel.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.WARM_CREAM, ThemePalette.BIRCH_BORDER, 40, 8, 18))
 	center.add_child(panel)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 48)
-	margin.add_theme_constant_override("margin_right", 48)
-	margin.add_theme_constant_override("margin_top", 38)
-	margin.add_theme_constant_override("margin_bottom", 38)
+	margin.add_theme_constant_override("margin_left", 44)
+	margin.add_theme_constant_override("margin_right", 44)
+	margin.add_theme_constant_override("margin_top", 32)
+	margin.add_theme_constant_override("margin_bottom", 32)
 	panel.add_child(margin)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 24)
-	margin.add_child(vbox)
+	var root_v := VBoxContainer.new()
+	root_v.add_theme_constant_override("separation", 18)
+	margin.add_child(root_v)
 
 	# Header
 	var header := HBoxContainer.new()
-	vbox.add_child(header)
+	root_v.add_child(header)
 
 	var title := Label.new()
 	title.text = "Grown-Ups Menu"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 46)
-	title.add_theme_color_override("font_color", ThemePalette.INK_DARK)
+	title.add_theme_color_override("font_color", Color("#231F20"))
 	header.add_child(title)
 
 	var close_btn := Button.new()
 	close_btn.text = "Done"
-	close_btn.custom_minimum_size = Vector2(180, 96)
-	close_btn.add_theme_font_size_override("font_size", 30)
-	ThemePalette.apply_wooden_button_style(close_btn, ThemePalette.PASTEL_PEACH, ThemePalette.INK_DARK)
+	close_btn.custom_minimum_size = Vector2(190, 92)
+	close_btn.add_theme_font_size_override("font_size", 32)
+	ThemePalette.apply_wooden_button_style(close_btn, ThemePalette.PASTEL_PEACH, Color("#231F20"))
 	close_btn.pressed.connect(close_parent_menu)
 	header.add_child(close_btn)
 
-	vbox.add_child(HSeparator.new())
+	root_v.add_child(HSeparator.new())
 
-	# 1. Size Selector Mode
+	# Scrollable settings area so every card stays readable on any screen size
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = false
+	root_v.add_child(scroll)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 14)
+	scroll.add_child(vbox)
+
+	# 1. Brush Size Selector Style Card
+	var size_card := PanelContainer.new()
+	size_card.add_theme_stylebox_override("panel", ThemePalette.make_storybook_panel(ThemePalette.PAPER_CREAM, ThemePalette.BIRCH_DARK, 22, 3, 2))
+	vbox.add_child(size_card)
+
+	var size_pad := MarginContainer.new()
+	size_pad.add_theme_constant_override("margin_left", 24)
+	size_pad.add_theme_constant_override("margin_right", 24)
+	size_pad.add_theme_constant_override("margin_top", 16)
+	size_pad.add_theme_constant_override("margin_bottom", 16)
+	size_card.add_child(size_pad)
+
 	var size_row := VBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(size_row)
+	size_pad.add_child(size_row)
 
 	var size_lbl := Label.new()
 	size_lbl.text = "Brush Size Selector Style"
 	size_lbl.add_theme_font_size_override("font_size", 32)
-	size_lbl.add_theme_color_override("font_color", ThemePalette.INK_DARK)
+	size_lbl.add_theme_color_override("font_color", Color("#231F20"))
 	size_row.add_child(size_lbl)
 
 	var size_btns := HBoxContainer.new()
@@ -273,7 +360,7 @@ func _build_parent_modal() -> void:
 
 	_discrete_btn = Button.new()
 	_discrete_btn.text = "3 Chunky Sizes (Default)"
-	_discrete_btn.custom_minimum_size = Vector2(0, 96)
+	_discrete_btn.custom_minimum_size = Vector2(0, 84)
 	_discrete_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_discrete_btn.add_theme_font_size_override("font_size", 28)
 	_discrete_btn.pressed.connect(func():
@@ -285,7 +372,7 @@ func _build_parent_modal() -> void:
 
 	_slider_btn = Button.new()
 	_slider_btn.text = "Sliding Scale"
-	_slider_btn.custom_minimum_size = Vector2(0, 96)
+	_slider_btn.custom_minimum_size = Vector2(0, 84)
 	_slider_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slider_btn.add_theme_font_size_override("font_size", 28)
 	_slider_btn.pressed.connect(func():
@@ -295,73 +382,98 @@ func _build_parent_modal() -> void:
 	)
 	size_btns.add_child(_slider_btn)
 
-	# 2. Stay-in-the-Lines Assist
-	_stay_in_lines_check = CheckButton.new()
-	_stay_in_lines_check.text = "Stay-in-the-Lines Assist (Coloring Pages)"
-	_stay_in_lines_check.custom_minimum_size = Vector2(0, 88)
-	_stay_in_lines_check.add_theme_font_size_override("font_size", 32)
-	_stay_in_lines_check.add_theme_color_override("font_color", ThemePalette.INK_DARK)
-	_stay_in_lines_check.toggled.connect(func(on: bool):
-		AppSettings.set_stay_in_lines(on)
-		stay_in_lines_changed.emit(on)
+	# 2. Individual Feature Toggles
+	var t_lines := _make_toggle_card(
+		"Stay-in-the-Lines Assist",
+		"Keeps brush strokes inside coloring page outlines",
+		func():
+			var next: bool = not AppSettings.stay_in_lines
+			AppSettings.set_stay_in_lines(next)
+			_sync_from_settings()
+			stay_in_lines_changed.emit(next)
 	)
-	vbox.add_child(_stay_in_lines_check)
+	_stay_in_lines_btn = t_lines["button"]
+	vbox.add_child(t_lines["card"])
 
-	# 3. Sound Effects
-	_sound_check = CheckButton.new()
-	_sound_check.text = "Playful Sound Effects"
-	_sound_check.custom_minimum_size = Vector2(0, 88)
-	_sound_check.add_theme_font_size_override("font_size", 32)
-	_sound_check.add_theme_color_override("font_color", ThemePalette.INK_DARK)
-	_sound_check.toggled.connect(func(on: bool):
-		AppSettings.set_sound_enabled(on)
-		sound_toggled.emit(on)
+	var t_sound := _make_toggle_card(
+		"Playful Sound Effects",
+		"Soft pentatonic chimes and paint sounds",
+		func():
+			var next: bool = not AppSettings.sound_enabled
+			AppSettings.set_sound_enabled(next)
+			_sync_from_settings()
+			sound_toggled.emit(next)
 	)
-	vbox.add_child(_sound_check)
+	_sound_btn = t_sound["button"]
+	vbox.add_child(t_sound["card"])
 
-	# 4. Advanced Mode: 2-Finger Pinch Zoom & Pan
-	_zoom_pan_check = CheckButton.new()
-	_zoom_pan_check.text = "Advanced Mode (Zoom/Pan, 24 Colors & All Tools)"
-	_zoom_pan_check.custom_minimum_size = Vector2(0, 88)
-	_zoom_pan_check.add_theme_font_size_override("font_size", 32)
-	_zoom_pan_check.add_theme_color_override("font_color", ThemePalette.INK_DARK)
-	_zoom_pan_check.toggled.connect(func(on: bool):
-		AppSettings.set_zoom_pan_enabled(on)
-		zoom_pan_changed.emit(on)
+	var t_zoom := _make_toggle_card(
+		"2-Finger Pinch Zoom & Pan",
+		"Pinch to zoom up to 4× and pan around details",
+		func():
+			var next: bool = not AppSettings.zoom_pan_enabled
+			AppSettings.set_zoom_pan_enabled(next)
+			_sync_from_settings()
+			zoom_pan_changed.emit(next)
 	)
-	vbox.add_child(_zoom_pan_check)
+	_zoom_pan_btn = t_zoom["button"]
+	vbox.add_child(t_zoom["card"])
 
-	vbox.add_child(HSeparator.new())
+	var t_tools := _make_toggle_card(
+		"Extra Drawing Tools",
+		"Adds Crayon, Marker, and Colored Pencil to the dock",
+		func():
+			var next: bool = not AppSettings.extra_tools_enabled
+			AppSettings.set_extra_tools_enabled(next)
+			_sync_from_settings()
+			extra_tools_changed.emit(next)
+	)
+	_extra_tools_btn = t_tools["button"]
+	vbox.add_child(t_tools["card"])
 
-	# 4. Save Artwork to Photos / Gallery
+	var t_colors := _make_toggle_card(
+		"24 Colors (Extra Shades)",
+		"Doubles the color tray in a single scrollable row",
+		func():
+			var next: bool = not AppSettings.extra_colors_enabled
+			AppSettings.set_extra_colors_enabled(next)
+			_sync_from_settings()
+			extra_colors_changed.emit(next)
+	)
+	_extra_colors_btn = t_colors["button"]
+	vbox.add_child(t_colors["card"])
+
+	root_v.add_child(HSeparator.new())
+
+	# Footer actions: Save + Exit side-by-side
+	var actions_h := HBoxContainer.new()
+	actions_h.add_theme_constant_override("separation", 20)
+	root_v.add_child(actions_h)
+
 	var save_btn := Button.new()
 	save_btn.text = "Save Drawing to Photos / Gallery"
-	save_btn.custom_minimum_size = Vector2(0, 108)
-	save_btn.add_theme_font_size_override("font_size", 32)
-	ThemePalette.apply_wooden_button_style(save_btn, ThemePalette.PASTEL_MINT, ThemePalette.INK_DARK)
+	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_btn.custom_minimum_size = Vector2(0, 96)
+	save_btn.add_theme_font_size_override("font_size", 30)
+	ThemePalette.apply_wooden_button_style(save_btn, ThemePalette.PASTEL_MINT, Color("#231F20"))
 	save_btn.pressed.connect(func():
 		save_gallery_requested.emit()
 	)
-	vbox.add_child(save_btn)
+	actions_h.add_child(save_btn)
+
+	var exit_btn := Button.new()
+	exit_btn.text = "Exit App"
+	exit_btn.custom_minimum_size = Vector2(260, 96)
+	exit_btn.add_theme_font_size_override("font_size", 30)
+	ThemePalette.apply_wooden_button_style(exit_btn, ThemePalette.BIRCH_WOOD, ThemePalette.ACCENT_CORAL)
+	exit_btn.pressed.connect(func():
+		exit_app_requested.emit()
+	)
+	actions_h.add_child(exit_btn)
 
 	_export_status_label = Label.new()
 	_export_status_label.text = ""
 	_export_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_export_status_label.add_theme_font_size_override("font_size", 24)
 	_export_status_label.add_theme_color_override("font_color", ThemePalette.ACCENT_TEAL)
-	vbox.add_child(_export_status_label)
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(spacer)
-
-	# 5. Exit App
-	var exit_btn := Button.new()
-	exit_btn.text = "Exit App"
-	exit_btn.custom_minimum_size = Vector2(0, 96)
-	exit_btn.add_theme_font_size_override("font_size", 30)
-	ThemePalette.apply_wooden_button_style(exit_btn, ThemePalette.BIRCH_WOOD, ThemePalette.ACCENT_CORAL)
-	exit_btn.pressed.connect(func():
-		exit_app_requested.emit()
-	)
-	vbox.add_child(exit_btn)
+	root_v.add_child(_export_status_label)

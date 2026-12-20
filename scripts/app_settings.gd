@@ -11,6 +11,8 @@ var size_selector_mode: String = "discrete"  # "discrete" (3 sizes) or "slider"
 var stay_in_lines: bool = false
 var sound_enabled: bool = true
 var zoom_pan_enabled: bool = false
+var extra_tools_enabled: bool = false
+var extra_colors_enabled: bool = false
 var active_page_id: String = "blank"
 
 
@@ -52,6 +54,20 @@ func set_zoom_pan_enabled(enabled: bool) -> void:
 		settings_changed.emit()
 
 
+func set_extra_tools_enabled(enabled: bool) -> void:
+	if extra_tools_enabled != enabled:
+		extra_tools_enabled = enabled
+		save_settings()
+		settings_changed.emit()
+
+
+func set_extra_colors_enabled(enabled: bool) -> void:
+	if extra_colors_enabled != enabled:
+		extra_colors_enabled = enabled
+		save_settings()
+		settings_changed.emit()
+
+
 func set_active_page_id(page_id: String) -> void:
 	if active_page_id != page_id:
 		active_page_id = page_id
@@ -64,6 +80,8 @@ func save_settings() -> void:
 		"stay_in_lines": stay_in_lines,
 		"sound_enabled": sound_enabled,
 		"zoom_pan_enabled": zoom_pan_enabled,
+		"extra_tools_enabled": extra_tools_enabled,
+		"extra_colors_enabled": extra_colors_enabled,
 		"active_page_id": active_page_id,
 	}
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
@@ -88,4 +106,6 @@ func load_settings() -> void:
 		stay_in_lines = bool(d.get("stay_in_lines", false))
 		sound_enabled = bool(d.get("sound_enabled", true))
 		zoom_pan_enabled = bool(d.get("zoom_pan_enabled", false))
+		extra_tools_enabled = bool(d.get("extra_tools_enabled", false))
+		extra_colors_enabled = bool(d.get("extra_colors_enabled", false))
 		active_page_id = str(d.get("active_page_id", "blank"))
